@@ -1,7 +1,7 @@
 import type { MpConnectStatusResponse } from "@movo/shared/dist/types/mp-connect";
 import { KycStatus } from "@movo/shared/dist/types/user";
 import * as Haptics from "expo-haptics";
-import { Banknote, IdCard, Receipt, Wallet } from "lucide-react-native";
+import { Banknote, IdCard, Receipt, Scale, Wallet } from "lucide-react-native";
 import { useCallback, useRef } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -70,6 +70,16 @@ const DEBT_ROWS: readonly { requirement: DebtRequirement; testIDSuffix: string; 
   },
 ];
 
+/** MOVO-335: la disputa abierta como transportista. No es un paso que se complete: se levanta cuando Movo la resuelve.
+ * El CTA lleva al expediente (sin el id de la disputa, de un backend anterior, la fila va sin CTA). */
+const DISPUTE_ROW_COPY: RequirementRowCopy = {
+  title: "Disputa abierta",
+  state: "pending",
+  pillLabel: "Pendiente",
+  body: "Tenés un envío en disputa. No podés ofertar ni iniciar viajes hasta que Movo la resuelva. Si todavía no lo hiciste, contá tu versión.",
+  ctaLabel: "Ver disputa",
+};
+
 const PENDING_COUNT_WORD = ["", "un", "dos", "tres", "cuatro"];
 
 export interface CarrierRequirementsChecklistProps {
@@ -81,6 +91,8 @@ export interface CarrierRequirementsChecklistProps {
   onPressLicense: () => void;
   onPressMp: () => void;
   onPressDebt?: () => void;
+  /** MOVO-335: abre el expediente de la disputa abierta. Sin handler, la fila de la disputa va sin CTA. */
+  onPressDispute?: () => void;
   /** "Después". Sin handler no se muestra (no hay a dónde volver). */
   onLater?: () => void;
   testID?: string;
@@ -101,7 +113,9 @@ function RequirementRow({
 }) {
   const colors = useThemeColors();
   const Icon =
-    requirement === "license"
+    requirement === "no_open_dispute"
+      ? Scale
+      : requirement === "license"
       ? IdCard
       : requirement === "mp_account"
         ? Wallet
@@ -159,15 +173,18 @@ export function CarrierRequirementsChecklist({
   onPressLicense,
   onPressMp,
   onPressDebt,
+  onPressDispute,
   onLater,
   testID = "carrier-requirements",
 }: CarrierRequirementsChecklistProps) {
   const licenseMissing = missing.includes("license");
   const mpMissing = missing.includes("mp_account");
+  const disputeOpen = missing.includes("no_open_dispute");
   const debtRows = DEBT_ROWS.filter((row) => missing.includes(row.requirement));
-  // Licencia y MP siempre se dibujan (hechos o no); las deudas, solo las que faltan.
-  const TOTAL = 2 + debtRows.length;
-  const done = TOTAL - (licenseMissing ? 1 : 0) - (mpMissing ? 1 : 0) - debtRows.length;
+  // Licencia y MP siempre se dibujan (hechos o no); la disputa y las deudas, solo si faltan.
+  const extraRows = debtRows.length + (disputeOpen ? 1 : 0);
+  const TOTAL = 2 + extraRows;
+  const done = TOTAL - (licenseMissing ? 1 : 0) - (mpMissing ? 1 : 0) - extraRows;
 
   // Un requisito que el backend reporta faltante pero cuyo estado local dice "aprobado/vinculado"
   // (estado del cliente viejo) se muestra pendiente: el backend es la autoridad.
@@ -201,6 +218,15 @@ export function CarrierRequirementsChecklist({
       <Text className="font-sans text-[13.5px] leading-[19px] text-fg-2">{intro}</Text>
 
       <View className="overflow-hidden rounded-2xl border border-border bg-bg-sub">
+        {disputeOpen ? (
+          <RequirementRow
+            requirement="no_open_dispute"
+            copy={onPressDispute ? DISPUTE_ROW_COPY : { ...DISPUTE_ROW_COPY, ctaLabel: null }}
+            onPressCta={onPressDispute ?? (() => {})}
+            isLast={false}
+            testID={`${testID}-dispute`}
+          />
+        ) : null}
         <RequirementRow
           requirement="license"
           copy={license}
@@ -305,6 +331,7 @@ export function CarrierRequirementsSheet({
   onPressLicense,
   onPressMp,
   onPressDebt,
+  onPressDispute,
   ...checklist
 }: CarrierRequirementsSheetProps) {
   const pendingAction = useRef<(() => void) | null>(null);
@@ -341,6 +368,7 @@ export function CarrierRequirementsSheet({
         onPressLicense={() => runAfterClose(onPressLicense)}
         onPressMp={() => runAfterClose(onPressMp)}
         onPressDebt={() => onPressDebt && runAfterClose(onPressDebt)}
+        onPressDispute={onPressDispute ? () => runAfterClose(onPressDispute) : undefined}
         onLater={onClose}
         testID="carrier-requirements-sheet-checklist"
       />

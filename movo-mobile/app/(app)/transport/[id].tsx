@@ -33,6 +33,7 @@ import { useActiveSuspension } from "../../../src/hooks/use-account-restriction"
 import { useMyOffers } from "../../../src/hooks/use-offers";
 import { usePublicProfile } from "../../../src/hooks/use-profile";
 import { disputeExplanation } from "../../../src/lib/dispute-format";
+import { DisputeEntryButton } from "../../../components/disputes/dispute-entry-button";
 import { useThemeColors } from "../../../src/hooks/use-theme-colors";
 import { useAuthStore } from "../../../src/store/auth-store";
 import {
@@ -508,6 +509,9 @@ export default function TransportShipmentDetailScreen() {
                 </Text>
               </Pressable>
             ) : null}
+
+            {/* MOVO-335: el transportista asignado también puede reclamar (o ver la disputa abierta). */}
+            {isAssignedToMe ? <DisputeEntryButton shipment={shipment} testID="transport-detail-dispute-entry" /> : null}
 
             <View>
               <Eyebrow>Ruta</Eyebrow>

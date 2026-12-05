@@ -51,12 +51,6 @@ const SHIPMENT_DETAIL_TYPES: readonly string[] = [
   "trip_started",
   // MOVO-240: el transportista está por llegar; el detalle tiene el seguimiento en vivo.
   "carrier_nearby",
-  // MOVO-334: hasta que exista la pantalla del expediente (MOVO-30), la push de disputa
-  // abierta lleva al detalle del envío, que ya muestra el estado `disputed`.
-  "dispute_opened",
-  // DD-056: la resolución también lleva al detalle, que ya muestra el estado final y la línea de tiempo con
-  // "Disputa resuelta". El razonamiento que promete la push queda para el expediente (MOVO-30).
-  "dispute_resolved",
 ];
 
 /** MOVO-281: el resultado de una oferta se mira en su detalle. `offer_superseded` y
@@ -73,6 +67,10 @@ const OFFER_DETAIL_TYPES: readonly string[] = [
 
 /** Abren el feed de Transportar filtrado por el viaje (MOVO-163): `trip_match` y el
  * recordatorio del día anterior (MOVO-240), donde se buscan envíos de paso. */
+/** MOVO-335: abren el expediente de la disputa (abierta por una parte o por Movo, o resuelta). Sin `disputeId` (una
+ * push anterior a que el backend lo mandara) van al detalle del envío, que lleva al expediente desde "Ver disputa". */
+const DISPUTE_TYPES: readonly string[] = ["dispute_opened", "dispute_resolved"];
+
 const TRIP_FEED_TYPES: readonly string[] = ["trip_match", "trip_reminder"];
 
 /** Abren el detalle del viaje: el auto-creado al aceptar una oferta (MOVO-236) y las
@@ -118,6 +116,12 @@ export function resolveNotificationRoute(data: unknown): NotificationRoute | nul
   const type = stringField(data, "type");
   if (!type) return null;
 
+  if (DISPUTE_TYPES.includes(type)) {
+    const disputeId = stringField(data, "disputeId");
+    if (disputeId) return `/disputes/${disputeId}`;
+    const shipmentId = stringField(data, "shipmentId");
+    return shipmentId ? `/shipments/${shipmentId}` : null;
+  }
   if (SHIPMENT_DETAIL_TYPES.includes(type)) {
     const shipmentId = stringField(data, "shipmentId");
     return shipmentId ? `/shipments/${shipmentId}` : null;

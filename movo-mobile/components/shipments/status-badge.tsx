@@ -21,19 +21,34 @@ export interface ShipmentStatusBadgeProps {
    * emisor va en neutro: no tiene nada que hacer, y la fila del receptor ya marca
    * "Pendiente" en ámbar. */
   compact?: boolean;
+  /** MOVO-365: `completed` por la resolución de una disputa sin haberse entregado -> "Cerrado por disputa", neutro. */
+  closedByDispute?: boolean;
   testID?: string;
 }
 
 /** Extraído de `[id].tsx`/`recent-shipments-section.tsx` (duplicaban el mismo mapeo
  * tono→clase, MOVO-127) — único lugar que traduce `shipmentStatusTone` a clases de
  * NativeWind. */
-export function ShipmentStatusBadge({ status, isReceiver, delayed, compact, testID }: ShipmentStatusBadgeProps) {
+export function ShipmentStatusBadge({
+  status,
+  isReceiver,
+  delayed,
+  compact,
+  closedByDispute,
+  testID,
+}: ShipmentStatusBadgeProps) {
   const awaitingInHeader = compact && status === ShipmentStatus.AWAITING_RECEIVER_CONFIRMATION;
-  const tone = delayed ? "warning" : awaitingInHeader && !isReceiver ? "neutral" : shipmentStatusTone(status);
+  const tone = delayed
+    ? "warning"
+    : closedByDispute || (awaitingInHeader && !isReceiver)
+      ? "neutral"
+      : shipmentStatusTone(status);
   const [badgeBg, badgeText] = TONE_BADGE_CLASS[tone].split(" ");
   const label = delayed
     ? TRANSIT_DELAYED_LABEL
-    : awaitingInHeader
+    : closedByDispute
+      ? "Cerrado por disputa"
+      : awaitingInHeader
       ? "Por confirmar"
       : shipmentStatusLabel(status, { isReceiver });
 

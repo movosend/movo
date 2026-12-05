@@ -2,6 +2,7 @@ import { ApiError } from "@movo/shared/dist/errors/api-error";
 import { KycStatus } from "@movo/shared/dist/types/user";
 import {
   carrierRequirementsFromError,
+  openDisputeIdFromError,
   licenseGateCopy,
   licenseRowCopy,
   mpRowCopy,
@@ -46,18 +47,20 @@ describe("resolveTransportGate", () => {
 });
 
 describe("carrierRequirementsFromError", () => {
-  it("MOVO-278: una disputa abierta no abre la checklist, aunque también falten otros requisitos", () => {
+  it("MOVO-335: una disputa abierta abre la checklist, arriba de los otros requisitos", () => {
     const error = new ApiError(403, "CARRIER_DISPUTE_OPEN", "x", {
-      missingRequirements: ["no_open_dispute", "license"],
+      missingRequirements: ["license", "no_open_dispute"],
+      openDisputeId: "dsp_1",
     });
-    expect(carrierRequirementsFromError(error)).toBeNull();
+    expect(carrierRequirementsFromError(error)).toEqual(["no_open_dispute", "license"]);
+    expect(openDisputeIdFromError(error)).toBe("dsp_1");
   });
 
-  it("MOVO-278: un code de licencia que trae la disputa en details solo lista los pasos de la checklist", () => {
-    const error = new ApiError(403, "CARRIER_LICENSE_NOT_APPROVED", "x", {
-      missingRequirements: ["license", "no_open_dispute"],
-    });
-    expect(carrierRequirementsFromError(error)).toEqual(["license"]);
+  it("MOVO-335: sin openDisputeId (backend anterior) la disputa igual abre la checklist, sin id", () => {
+    const error = new ApiError(403, "CARRIER_DISPUTE_OPEN", "x", { missingRequirements: ["no_open_dispute"] });
+    expect(carrierRequirementsFromError(error)).toEqual(["no_open_dispute"]);
+    expect(openDisputeIdFromError(error)).toBeNull();
+    expect(openDisputeIdFromError(new ApiError(403, "CARRIER_LICENSE_NOT_APPROVED", "x", { openDisputeId: "dsp_1" }))).toBeNull();
   });
 
   it("MOVO-315: una deuda vencida abre la checklist", () => {
