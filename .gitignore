@@ -41,3 +41,6 @@ services/movo-svc-payments/scripts/.collector-oauth-pkce.json
 
 # MCP local de cada integrante (Claude Code)
 .mcp.json
+
+# Snapshots de Redis generados al correr redis-server localmente
+dump.rdb

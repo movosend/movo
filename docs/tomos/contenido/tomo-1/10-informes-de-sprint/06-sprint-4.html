@@ -1,0 +1,304 @@
+<h2>Sprint 4</h2>
+<table class="clave-valor compacta"><tbody>
+<tr><th>Período</th><td>24/08/2026 al 06/09/2026</td></tr>
+<tr><th>Ciclo en Linear</th><td>Cycle 5</td></tr>
+<tr><th>Autor del informe</th><td>Vergara, Tomas</td></tr>
+<tr><th>Foco del sprint</th><td>Marketplace de ofertas de transporte (viajes, paquetes disponibles, ofertas) y sistema de reputación y calificaciones.</td></tr>
+</tbody></table>
+<h3>Objetivo del Sprint</h3><p>Completar de punta a punta el marketplace de ofertas de transporte: que un transportista pueda ver envíos disponibles, declarar un viaje y recibir un feed de paquetes compatibles, crear o retirar una oferta con su propio precio, y que el emisor pueda comparar y elegir entre las ofertas recibidas — cerrando en paralelo el sistema de reputación y calificación bidireccional.</p><p>Con lo completado, el objetivo se cumplió en su totalidad: se cerró el marketplace de ofertas (creación, listado, comparación, elección, retiro), la reputación/calificación bidireccional, y además avanzó el viaje declarado + matching de paquetes y la primera pieza del Cryptographic Handshake — más allá de lo que el goal describía explícitamente.</p><h3>Sprint Backlog y capacidad del equipo asumida</h3><p>El Cycle 5 de Linear cerró con <strong>42 issues en estado Done</strong> — el ciclo con mejor cumplimiento de scope de todo el proyecto: <strong>100% de lo planificado en el día 1 y 100% del scope final</strong> (ver 1.4).</p><table>
+<colgroup>
+<col style="width: 40%"/>
+<col style="width: 30%"/>
+<col style="width: 30%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Tipo</strong></th>
+<th><strong>Cantidad</strong></th>
+<th><strong>Story Points</strong></th>
+</tr>
+<tr>
+<th>US</th>
+<th>9 (1 con SP propio + 8 historias padre sin SP propio)</th>
+<th>2</th>
+</tr>
+<tr>
+<th>Tarea</th>
+<th>27</th>
+<th>78</th>
+</tr>
+<tr>
+<th>Bug</th>
+<th>2</th>
+<th>5</th>
+</tr>
+<tr>
+<th>Sin label (mejora/infra/académico)</th>
+<th>4</th>
+<th>14</th>
+</tr>
+<tr>
+<th>Total</th>
+<th>42</th>
+<th>99 SP por suma de issue</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><p>Linear reporta el scope del ciclo con una serie diaria: arrancó en 56 SP (24 issues) el primer día y cerró en 106 SP (42 issues), con los 106 SP completados (el desfasaje de ~7 SP contra la suma por issue de arriba es de issues sin estimar que igual suman al scope de Linear, típicamente historias padre).</p><h4>Capacidad del equipo asumida</h4><p>El Plan de Proyecto define la capacidad en horas (5 personas × 5 hs/semana), sin conversión documentada a Story Points — sigue sin resolverse. La referencia histórica de velocity ahora incluye tres puntos: 95 SP (Cycle 3), 121 SP (Cycle 4) y 106 SP (Cycle 5, completo).</p><h4>Sprint Backlog estimado (Cycle 5)</h4><table class="compacta"><thead><tr><th>ID</th><th>Historia o tarea</th><th>SP</th><th>Estado al cierre</th></tr></thead><tbody><tr><td>MOVO-25</td><td>Reputación visible en perfiles (US padre — abierta, ver 1.5.2)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-147</td><td>[svc-shipments] Score de reputación ponderado y endpoint interno de agregado</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-152</td><td>[svc-users] Perfil con reputación y contadores de transacciones reales</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-170</td><td>[svc-users/svc-shipments] Enriquecimiento de perfil con datos existentes</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-171</td><td>[mobile/svc-users] Bio editable del perfil</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-154</td><td>[mobile] Reputación visible: perfil propio, público y tarjetas de oferta</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-176</td><td>[mobile] Rediseño de pantalla de perfil (prototipo Claude Design)</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-22</td><td>Como usuario, quiero calificar post-entrega (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-146</td><td>[svc-shipments] Schema de Rating y endpoint de calificación post-entrega</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-153</td><td>[mobile] Calificación post-entrega de la contraparte</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-19</td><td>Como transportista, quiero ver paquetes disponibles (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-142</td><td>[svc-shipments] GET /shipments/available: descubrimiento por radio geográfico</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-148</td><td>[mobile] Tab Transportar: listado de envíos disponibles cerca</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-18</td><td>Como transportista, quiero declarar un viaje (US padre — abierta, ver 1.5.2)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-161</td><td>[svc-shipments] CRUD de Viaje declarado + matching por radio de desvío</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-162</td><td>[mobile] Declarar/editar/cancelar viaje (&quot;Mis viajes&quot;)</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-163</td><td>[mobile] Feed de paquetes compatibles con el viaje declarado</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-23</td><td>Como transportista, quiero crear una oferta (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-143</td><td>[svc-shipments] POST /shipments/:id/offers y retiro de oferta</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-149</td><td>[mobile] Detalle del envío disponible y creación de la oferta</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-166</td><td>[mobile] Detalle del envío disponible para el transportista (solo lectura)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-177</td><td>Plan de mejora: creación de oferta del transportista (mobile)</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-180</td><td>Contrato de backend: entrega estimada + estadística de ofertas actuales</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-17</td><td>Como emisor, quiero ver la lista de ofertas (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-144</td><td>[svc-shipments] GET /shipments/:id/offers y aceptación/rechazo de oferta</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-150</td><td>[mobile] Ofertas recibidas: listado, comparación y elección</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-109</td><td>Como transportista, quiero ver el estado de mis ofertas activas (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-145</td><td>[svc-shipments] GET /offers/mine: listado de ofertas propias</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-6</td><td>Cryptographic Handshake (US padre — abierta, ver 1.5.2)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-157</td><td>[svc-users] Registro de clave pública por dispositivo</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-158</td><td>[svc-shipments] Handshake: QR dinámico, validación de firma/GPS y transición de estado</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-64</td><td>Como usuario, quiero recuperar el acceso a mi cuenta (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-140</td><td>[svc-users] Recuperación de contraseña: OTP, señuelo anti-enumeración</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-141</td><td>[mobile] Pantalla &quot;¿Olvidaste tu contraseña?&quot;: wizard de 3 pasos</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-31</td><td>Como usuario, quiero editar mis datos personales (US padre)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-135</td><td>[mobile] Pantalla &quot;Editar perfil&quot; con cambio verificado de tel/email</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-39</td><td>Como usuario, quiero solicitar la baja de mi cuenta (derecho de supresión)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-7</td><td>Como usuario nuevo, quiero completar el registro (US padre, cierre administrativo)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-16</td><td>Como receptor, quiero aceptar/rechazar un envío (US padre, cola de Cycle 4)</td><td>—</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-132</td><td>[mobile] Envíos que recibo: distinción de rol y entrada desde push (cola de Cycle 4)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-115</td><td>[svc-users] Fix: race condition (TOCTOU) en confirmPhoto/deletePhoto</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-114</td><td>[svc-users] Acotar permisos IAM del role EC2 a profile-photos/*</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-156</td><td>[infra] Fix urgente: fotos de envío rotas en S3 (regresión de MOVO-114)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-113</td><td>[mobile] Paquete de fixes por bugs en UI</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-57</td><td>Actualizar documentación — Cambios por el DER (shipments)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-164</td><td>Entrega de video del proyecto</td><td>8</td><td>Ver resultado del sprint</td></tr></tbody></table><h3>Resultado de la Sprint Review</h3><p>La Sprint Review se realiza siempre, con los 5 desarrolladores presentes, como una reflexión interna del equipo sobre qué se logró en el sprint. Los docentes no participan de esa instancia y no dan feedback en ese momento — el feedback de la cátedra llega por otros canales de la materia. No se lleva un registro escrito (acta) de esta reunión; lo que sigue es un resumen de lo demostrable al cierre del sprint, no una transcripción de la reunión.</p><p>Con lo completado, el sprint deja en condiciones de demostrarse un flujo mucho más amplio que el de envíos solo:</p><ul>
+<li>
+Un transportista puede declarar un viaje (origen, destino, fecha, tipo de vehículo) y ver, en un feed dedicado, los paquetes compatibles con su ruta dentro de un radio de desvío configurable.
+</li>
+<li>
+Sobre cualquier envío disponible (por descubrimiento geográfico o por el feed de matching), el transportista puede crear una oferta con el precio que considera justo, o retirarla.
+</li>
+<li>
+El emisor ve todas las ofertas recibidas sobre su envío, las compara y elige un transportista.
+</li>
+<li>
+Ambas partes ven, en el perfil propio y en el público, un score de reputación ponderado y contadores de transacciones reales — ya no placeholders.
+</li>
+<li>
+Al finalizar un envío, ambas partes pueden calificarse y dejar un comentario.
+</li>
+<li>
+Un usuario que olvidó su contraseña puede recuperarla con un wizard de OTP por SMS o email, con protección anti-enumeración de cuentas.
+</li>
+<li>
+Un usuario puede solicitar la baja de su cuenta (derecho de supresión).
+</li>
+<li>
+Quedó construida la primera pieza técnica del Cryptographic Handshake: registro de clave pública asimétrica por dispositivo y generación/validación de un QR dinámico firmado — todavía sin la contraparte mobile que firma (MOVO-159/160, no incluidos en este ciclo).
+</li>
+</ul><h4>Nota: MercadoPago (split payment): sin ningún movimiento en 25 días</h4><p>El bloqueo crítico reportado en el Informe de Sprint 3 (MOVO-49, error 2034 "Invalid users involved" combinando capture:false + application_fee) no tuvo ninguna actividad durante este sprint. El último comentario en el ticket sigue siendo del 13 de agosto — 25 días sin respuesta de soporte de MercadoPago y, más importante, sin ningún seguimiento visible por parte del equipo: no se reabrió MOVO-49, no se creó un ticket de seguimiento, y no hay comentarios de reintento o escalamiento. El action item explícito de la retro anterior ("reabrir MOVO-49 o crear un ticket de seguimiento... antes del próximo Sprint Planning") no se cumplió.</p><p>El impacto se mantiene igual que en Sprint 3 pero con más superficie bloqueada: los issues MOVO-100, MOVO-101, MOVO-110, MOVO-111, MOVO-112, MOVO-116 y MOVO-117 (persistencia de método de pago, vinculación OAuth del transportista, UI de requisitos pendientes) siguen en estado "Ready for Development" sin ningún avance, siete issues contra los cuatro reportados el sprint pasado.</p><h3>Métricas y análisis de tendencia</h3><table>
+<colgroup>
+<col style="width: 26%"/>
+<col style="width: 24%"/>
+<col style="width: 24%"/>
+<col style="width: 24%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Métrica</strong></th>
+<th><strong>Sprint 2 (Cycle 3)</strong></th>
+<th><strong>Sprint 3 (Cycle 4)</strong></th>
+<th><strong>Sprint 4 (Cycle 5)</strong></th>
+</tr>
+<tr>
+<th>Velocity (SP completados)</th>
+<th>95 SP (Linear) / 94 SP por issue</th>
+<th>121 SP (Linear) / 116 SP por issue</th>
+<th>106 SP (Linear) / 99 SP por issue</th>
+</tr>
+<tr>
+<th>Scope al inicio del sprint</th>
+<th>50 SP</th>
+<th>24 SP</th>
+<th>56 SP</th>
+</tr>
+<tr>
+<th>Scope al cierre del sprint</th>
+<th>95 SP (+90% vs. inicio)</th>
+<th>126 SP (+425% vs. inicio)</th>
+<th>106 SP (+89% vs. inicio)</th>
+</tr>
+<tr>
+<th>Sprint Goal Achievement</th>
+<th>100% del scope final (95/95)</th>
+<th>~96% del scope final (121/126 SP) · 41/43 issues</th>
+<th>100% del scope final (106/106 SP) · 42/42 issues</th>
+</tr>
+<tr>
+<th>Cycle Time (mediana / promedio)</th>
+<th>1.2 días / 3.0 días</th>
+<th>≈0.7 días / ≈1.4 días</th>
+<th>≈0.8 días / ≈0.9 días</th>
+</tr>
+<tr>
+<th>Defect Rate (issues con label "Bug")</th>
+<th>0 (métrica no capturaba bugs reales)</th>
+<th>2 (MOVO-125, MOVO-126)</th>
+<th>2 (MOVO-156, MOVO-113)</th>
+</tr>
+<tr>
+<th>PRs mergeados en GitHub</th>
+<th>No relevado</th>
+<th>No relevado</th>
+<th>33 (31 en movo, 2 en movo-infra)</th>
+</tr>
+<tr>
+<th>Suite de tests automatizados</th>
+<th>249 casos en 37 archivos</th>
+<th>Sin corrida centralizada consultada</th>
+<th>Fragmentada por repo (ver análisis)</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h4>Análisis</h4><p>Tercer sprint consecutivo con Sprint Goal Achievement al 100%, y el mejor control de scope creep hasta ahora. El equipo cerró 42/42 issues y 106/106 SP de scope final, superando en consistencia a Sprint 2 y Sprint 3. El crecimiento de scope durante el ciclo (+89%) es el más bajo de los tres sprints medidos, aunque como se señala no hay evidencia de que sea producto de una práctica nueva del equipo — el action item de "registrar el motivo de cada historia sumada a mitad de sprint" no se cumplió otra vez.</p><p>El Cycle Time se mantiene en el rango más bajo del proyecto, sin outliers extremos. La mediana (~0.8 días) y el promedio (~0.9 días) son comparables a Sprint 3 y muy por debajo de Sprint 2. A diferencia de Sprint 3 — que tuvo dos outliers de más de 8 días ligados al bloqueo de MercadoPago — este sprint no tuvo ningún ticket que se extendiera más de ~2.2 días, lo cual es consistente con que el trabajo de este ciclo no dependía del módulo de pagos bloqueado.</p><p>El Defect Rate se mantiene estable en un nivel bajo (2/42). MOVO-156 fue una regresión urgente de permisos IAM (introducida por MOVO-114 el mismo sprint) que se detectó y corrigió el mismo día — su Cycle Time fue de menos de un minuto entre el inicio y el cierre, señal de una respuesta a incidente muy rápida. MOVO-113 fue un paquete de fixes de UI acumulados.</p><p>GitHub confirma la actividad reportada por Linear. Se relevaron 33 Pull Requests mergeados dentro de la ventana del ciclo (24/8–7/9) en los repositorios movosend/movo y movosend/movo-infra, alineados 1 a 1 con los issues cerrados (varios PRs agrupan más de un issue, ej. el PR #137 cierra MOVO-154 y MOVO-176 juntos). Se observó un patrón recurrente de PRs duplicados cerrados sin mergear (al menos 6 este sprint) por abrirse contra la rama main en vez de develop — no bloquea el trabajo pero genera revisiones repetidas innecesarias.</p><p>La suite de tests sigue sin poder verificarse de forma centralizada, igual que en Sprint 3. Los números más recientes encontrados están dispersos por repositorio y por ticket: movo-svc-shipments reportó 501/501 tests en 41 archivos al cerrar MOVO-158 (5/9), y movo-mobile reportó 665/665 tests en 89 suites al cerrar MOVO-163 (6/9) — pero ninguno es "el número final del sprint" para todo el monorepo. Es la misma recomendación de Sprint 3 sin resolver: adjuntar un link al run de CI o un número consolidado por sprint.</p><h3>Retrospectiva</h3><h4>Estado de los action items del sprint anterior</h4><table>
+<colgroup>
+<col style="width: 42%"/>
+<col style="width: 24%"/>
+<col style="width: 33%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Acción (Sprint 3)</strong></th>
+<th><strong>Responsable</strong></th>
+<th><strong>Estado</strong></th>
+</tr>
+<tr>
+<th>Reabrir MOVO-49 o crear un ticket de seguimiento explícito para el split payment de MercadoPago</th>
+<th>Tomás Vergara</th>
+<th>NO cumplido — cero comentarios nuevos en MOVO-49 desde el 13/8, ni ticket de seguimiento creado</th>
+</tr>
+<tr>
+<th>Escalar o reintentar el ticket de soporte de MercadoPago</th>
+<th>Tomás Vergara</th>
+<th>NO cumplido — sin evidencia de reintento; 25 días sin respuesta al cierre de este sprint</th>
+</tr>
+<tr>
+<th>Registrar en cada historia sumada a mitad de sprint el motivo y la fecha</th>
+<th>Todo el equipo</th>
+<th>NO cumplido — sin comentarios de este tipo en los issues revisados</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h4>Insights</h4><p><strong>Qué funcionó bien</strong></p><ul>
+<li>
+Tercer sprint consecutivo con 100% de Sprint Goal Achievement (42/42 issues, 106/106 SP), y el mejor control de scope creep del proyecto hasta ahora (+89% vs. +425% en Sprint 3).
+</li>
+<li>
+Se completaron de punta a punta tres frentes funcionales grandes en un solo sprint: marketplace de ofertas, reputación/calificación bidireccional, y viaje declarado + matching de paquetes.
+</li>
+<li>
+Respuesta a incidente muy rápida: la regresión urgente de permisos S3 (MOVO-156), introducida el mismo sprint por MOVO-114, se detectó y corrigió en minutos.
+</li>
+<li>
+Buen criterio de diseño documentado en MOVO-158: el equipo detectó que el criterio de aceptación original pedía que el backend firmara con una clave privada que, por diseño de MOVO-157, nunca sale del dispositivo — una contradicción literal — y la resolvió antes de implementar en lugar de construir sobre un diseño inconsistente.
+</li>
+<li>
+Se encontró y corrigió un bug de concurrencia real (condición de carrera en la transición de estado del handshake) ejecutando intencionalmente dos confirmaciones en paralelo contra Postgres real — una técnica de validación que vale la pena generalizar a otros endpoints de transición de estado.
+</li>
+<li>
+Primera criptografía asimétrica del proyecto (ECDSA P-256/SHA-256 vía WebCrypto, formato de firma IEEE P1363) quedó implementada y ya documentada como ADR-020 en el CLAUDE.md de GitHub.
+</li>
+<li>
+Cuando el TTL del refresh token cambió de 7 a 90 días (MOVO-75), el equipo creó un ADR nuevo (013) en vez de editar el ADR-004 ya aceptado — siguiendo la convención que el propio Working Agreement define para cuando una decisión cambia.
+</li>
+</ul><p><strong>Qué no funcionó / puntos a mejorar</strong></p><ul>
+<li>
+El backlog bloqueado por MercadoPago (MOVO-49) lleva 25 días sin ningún movimiento, ni de soporte de MercadoPago ni del equipo — el riesgo crítico más importante del proyecto (R09) sigue completamente estancado, y creció de 4 a 7 issues bloqueados.
+</li>
+<li>
+El doc de Sprint 0 (Drive) y el CLAUDE.md de GitHub quedaron desincronizados: tres ADRs con numeración distinta entre ambas fuentes, y cinco decisiones (incluida la de este sprint, el ADR-020 del handshake) que están en GitHub pero nunca se pegaron en Drive.
+</li>
+<li>
+Las historias padre (MOVO-25, MOVO-18, MOVO-6) siguen en estado abierto/Backlog en Linear aunque todas sus tareas hijas están Done — el tablero no refleja el avance real a nivel de historia de usuario, el mismo patrón que ya se había visto con MOVO-79/105 en sprints anteriores.
+</li>
+<li>
+Se repitió un patrón menor pero recurrente en GitHub: al menos 6 Pull Requests se abrieron contra la rama main en vez de develop y tuvieron que cerrarse sin mergear.
+</li>
+<li>
+La suite de tests sigue sin un número consolidado por sprint — mismo gap señalado en Sprint 3, sin resolver.
+</li>
+</ul><p><strong>Qué aprendimos</strong></p><ul>
+<li>
+Detectar una contradicción en los criterios de aceptación antes de escribir código (MOVO-158) sale mucho más barato que descubrirla después de implementar — conviene volver esto un hábito explícito de revisión de diseño antes de arrancar una tarea con criptografía o contratos entre servicios.
+</li>
+<li>
+Probar condiciones de carrera ejecutando intencionalmente operaciones en paralelo contra la base de datos real (no mockeada) encontró un bug que ningún test secuencial hubiera encontrado — vale la pena aplicar esta técnica a otros endpoints que cambian el estado de una entidad (ofertas, viajes, envíos).
+</li>
+<li>
+Tener dos fuentes de verdad para los ADRs (Drive para el detalle completo, CLAUDE.md para el resumen) es útil para que el código tenga contexto sin ir a buscarlo a Drive, pero exige un paso explícito de sincronización que hoy no está en el Definition of Done de ninguna tarea — vale la pena agregarlo.
+</li>
+</ul><h4>Action items</h4><table>
+<colgroup>
+<col style="width: 48%"/>
+<col style="width: 26%"/>
+<col style="width: 24%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Acción</strong></th>
+<th><strong>Responsable</strong></th>
+<th><strong>Fecha límite</strong></th>
+</tr>
+<tr>
+<th>Resolver el estancamiento de 25 días en MercadoPago: escalar el ticket de soporte por otro canal, o decidir y documentar un plan B (ej. cobrar la comisión con una transferencia separada)</th>
+<th>Tomás Vergara</th>
+<th>Antes del Sprint 5 Planning</th>
+</tr>
+<tr>
+<th>Pegar en el doc de Sprint 0 los 5 ADRs que están en el CLAUDE.md de GitHub pero no en Drive (013, 014, 016, 017, 020) y renumerar los 3 que quedaron con números distintos entre ambas fuentes (015, 018, 019)</th>
+<th>Alena Ariza</th>
+<th>Antes de la próxima entrega a la cátedra</th>
+</tr>
+<tr>
+<th>Agregar al Definition of Done de cualquier tarea que genere un ADR: "sumado tanto al CLAUDE.md como al doc de Sprint 0 en Drive"</th>
+<th>Todo el equipo</th>
+<th>A partir de Sprint 5</th>
+</tr>
+<tr>
+<th>Cerrar manualmente las historias padre (MOVO-18, MOVO-25, MOVO-6) en Linear cuando todas sus tareas hijas estén Done, o configurar el cierre automático si Linear lo permite</th>
+<th>Todo el equipo</th>
+<th>A partir de Sprint 5</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h3>Product Backlog repriorizado</h3><p>Con el marketplace de ofertas, la reputación y el viaje declarado funcionalmente completos, el candidato natural para Cycle 6 sigue siendo terminar el Cryptographic Handshake (contraparte mobile, MOVO-159/160) y avanzar el frente de Pagos (EP-05) — pero este último sigue completamente bloqueado por MOVO-49.</p><table>
+<colgroup>
+<col style="width: 24%"/>
+<col style="width: 40%"/>
+<col style="width: 15%"/>
+<col style="width: 20%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>ID</strong></th>
+<th><strong>Historia / Tarea</strong></th>
+<th><strong>Prioridad sugerida</strong></th>
+<th><strong>Nota</strong></th>
+</tr>
+<tr>
+<th>MOVO-49 (seguimiento)</th>
+<th>Resolver split payment de MercadoPago</th>
+<th>Crítica</th>
+<th>25 días sin movimiento; bloquea 7 issues de pagos</th>
+</tr>
+<tr>
+<th>MOVO-159 / MOVO-160</th>
+<th>[mobile] Firma del payload del handshake con la clave privada del dispositivo</th>
+<th>Alta</th>
+<th>Contraparte mobile de MOVO-157/158, ya construidas este sprint</th>
+</tr>
+<tr>
+<th>MOVO-179</th>
+<th>[svc-shipments] Contrato de payload para el deep-link del handshake</th>
+<th>Alta</th>
+<th>Bloquea la prueba end-to-end de AC7 de MOVO-163, señalado explícitamente en los comentarios de cierre</th>
+</tr>
+<tr>
+<th>MOVO-100 / 101 / 110 / 111 / 112 / 116 / 117</th>
+<th>Persistencia y vinculación de método de pago / cuenta MercadoPago</th>
+<th>Alta</th>
+<th>Bloqueados por MOVO-49 — no iniciar en serio hasta destrabar el split</th>
+</tr>
+<tr>
+<th>MOVO-10</th>
+<th>Optimización VRPTW multi-parada sobre los viajes declarados</th>
+<th>Media</th>
+<th>Señalado en los comentarios de MOVO-161 como el consumidor natural de la entidad Trip recién creada</th>
+</tr>
+<tr>
+<th>MOVO-32</th>
+<th>Revisión y aprobación de casos de KYC pendientes (admin)</th>
+<th>Media</th>
+<th>Necesario en cuanto haya volumen real de manual_review en producción</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h3>Registro de riesgos actualizado</h3><table class="compacta"><thead><tr><th>ID</th><th>Riesgo</th><th>Actualización del sprint</th></tr></thead><tbody><tr><td>R01</td><td>Disponibilidad real del equipo menor a la estimada.</td><td>Sin evidencia de materialización (106/106 SP completados).</td></tr><tr><td>R02</td><td>Didit.me presenta demoras o comportamientos no documentados.</td><td>Sin nueva materialización este sprint.</td></tr><tr><td>R03</td><td>OR-Tools VRPTW no converge en tiempos razonables.</td><td>Sin actividad nueva; la entidad Trip creada este sprint (MOVO-161) es el ancla que MOVO-10 va a necesitar para la optimización real.</td></tr><tr><td>R04</td><td>Subestimación de horas/SP en historias complejas.</td><td>Mejoró: scope creció +89% (vs. +425% en Sprint 3), el más bajo medido hasta ahora. Bajar a Medio si se sostiene un sprint más.</td></tr><tr><td>R05</td><td>Solapamiento con parciales/finales reduce la velocidad del equipo.</td><td>Sin evidencia de impacto este sprint.</td></tr><tr><td>R06</td><td>Conocimiento crítico concentrado en una sola persona por dominio.</td><td>El frente de pagos (MOVO-49) sigue concentrado en Tomás Vergara, sin actividad.</td></tr><tr><td>R07</td><td>Los ADRs se documentan en dos fuentes (Drive y CLAUDE.md de GitHub) sin un…</td><td>Detectado y corregido parcialmente este sprint: se identificaron 3 renumeraciones y 5 ADRs faltantes en Drive. Falta pegarlos.</td></tr><tr><td>R08</td><td>Defect Rate no capturaba bugs reales corregidos inline.</td><td>Resuelto y estable: label &quot;Bug&quot; en uso consistente (MOVO-156, MOVO-113).</td></tr><tr><td>R09</td><td>El split payment de MercadoPago está bloqueado sin plan B confirmado.</td><td>Empeoró: 25 días sin ninguna actividad (vs. 11 días reportados en Sprint 3), y el backlog bloqueado creció de 4 a 7 issues.</td></tr><tr><td>R10</td><td>Las historias padre no se cierran en Linear cuando todas sus tareas hijas…</td><td>Detectado este sprint en MOVO-18, MOVO-25 y MOVO-6 (los tres con 100% de hijos Done pero la historia padre abierta).</td></tr></tbody></table><h3>Artefactos de trazabilidad</h3><p>Los diagramas, ADR, DER y casos de prueba vigentes de las historias trabajadas en este sprint se desarrollan en el Tomo II. El relevamiento y los resultados registrados al cierre del ciclo se conservan íntegros en el anexo digital del informe.</p>
