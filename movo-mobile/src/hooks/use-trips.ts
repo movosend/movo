@@ -9,7 +9,7 @@ import {
 } from "../api/trips-client";
 import { markTripAsSeen } from "../lib/seen-trips";
 
-const TRIPS_LIST_QUERY_KEY = ["trips", "mine", "list"];
+export const TRIPS_LIST_QUERY_KEY = ["trips", "mine", "list"];
 
 /**
  * "Mis viajes" (MOVO-162): una sola página con `limit` generoso en vez de scroll
@@ -139,6 +139,8 @@ export function useStartTrip() {
       queryClient.invalidateQueries({ queryKey: ["trips", "detail", id] });
       queryClient.invalidateQueries({ queryKey: ["trips", "mine", "active"] });
       queryClient.invalidateQueries({ queryKey: ["shipments", "transporting"] });
+      // DD-061: el detalle del envío decide con `carrierTripActive` si ya se puede retirar.
+      queryClient.invalidateQueries({ queryKey: ["shipments", "detail"] });
       queryClient.invalidateQueries({ queryKey: ["route"] });
     },
   });

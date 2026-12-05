@@ -7,12 +7,13 @@ import {
   type PublicAccountStatus,
   type PublicProfile,
   type RecentRatingComment,
+  type RecentRatingCommentsByRole,
   type ReputationBreakdown,
   type TransactionCounts,
   type UserTourRecord,
   type VehicleProfile,
 } from "@movo/shared";
-import { User, fullName } from "./user";
+import { User, displayName, fullName } from "./user";
 
 // Los tipos de wire contract (`ProfileBadge`, `TransactionCounts`, `PrivateProfile`,
 // `PublicProfile`) viven en `@movo/shared` (MOVO-78, migrados desde este archivo) —
@@ -106,12 +107,13 @@ export function toPublicProfile(
   reputation: ReputationBreakdown & { asSender: ReputationBreakdown; asCarrier: ReputationBreakdown },
   transactionCounts: TransactionCounts,
   recentRatingComments: RecentRatingComment[],
-  vehicle: VehicleProfile | null
+  vehicle: VehicleProfile | null,
+  recentRatingCommentsByRole?: RecentRatingCommentsByRole
 ): PublicProfile {
   return {
     id: user.id,
     accountStatus: toPublicAccountStatus(user.status),
-    fullName: fullName(user),
+    fullName: displayName(user),
     photoUrl: user.photoUrl,
     isVerified: user.kycStatusIdentity === KycStatus.APPROVED,
     badges: computeBadges(user),
@@ -122,6 +124,7 @@ export function toPublicProfile(
     asSender: reputation.asSender,
     asCarrier: reputation.asCarrier,
     recentRatingComments,
+    ...(recentRatingCommentsByRole ? { recentRatingCommentsByRole } : {}),
     // MOVO-170: sin I/O nueva -- vienen directo de la fila de `User` ya cargada, sin
     // filtrar el teléfono/email reales (mismo criterio que `isVerified`).
     memberSince: user.createdAt.toISOString(),

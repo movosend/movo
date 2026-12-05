@@ -1,3 +1,12 @@
+import { MIN_RATINGS_FOR_ESTABLISHED_PROFILE } from "@movo/shared/dist/config/reputation";
+import { normalizeSearchText } from "./search-text";
+import type {
+  ProfileRatingRole,
+  RecentRatingComment,
+  RecentRatingCommentsByRole,
+  ShipmentPartyRole,
+} from "@movo/shared/dist/types/user-profile";
+
 /**
  * Formateo puro de los datos del perfil (MOVO-78 AC10 — el criterio que "rompe la
  * demo" si se descuida: sin envíos/ratings todavía en este sprint, todos los usuarios
@@ -8,6 +17,36 @@
  * explícito al inicio — nunca un `?? 0` ciego, que dejaría pasar `NaN` (`NaN ?? 0` es
  * `NaN`, no `0`) y lo renderizaría tal cual.
  */
+
+import { normalizePersonName } from "@movo/shared/dist/utils/person-name";
+/**
+ * Reseñas recientes de una pestaña del perfil ("Como transportista" / "Como emisor"; la de emisor incluye
+ * las recibidas como receptor). Usa las que el backend ya separa por rol; si no las manda (backend
+ * anterior, o falló la consulta), cae a la lista general, que mezcla todo, como antes. Feedback de
+ * TestFlight, build 17.
+ */
+export function ratingCommentsForRole(
+  profile: { recentRatingComments: RecentRatingComment[]; recentRatingCommentsByRole?: RecentRatingCommentsByRole },
+  role: ProfileRatingRole,
+): RecentRatingComment[] {
+  const byRole = profile.recentRatingCommentsByRole;
+  if (!byRole) return profile.recentRatingComments;
+  return role === "carrier" ? byRole.asCarrier : byRole.asSender;
+}
+
+/**
+ * Si el perfil tiene lado emisor para mostrar: envíos hechos o reseñas "como emisor" (que incluyen las
+ * recibidas como receptor). Sin lo segundo, un transportista que solo recibió paquetes no llega nunca a esas
+ * reseñas: no hay pestaña "Como emisor".
+ */
+export function hasSenderSide(
+  transactionCounts: { asSender: number },
+  reputation?: { asSender: { ratingCount: number }; recentRatingCommentsByRole?: RecentRatingCommentsByRole },
+): boolean {
+  if (transactionCounts.asSender > 0) return true;
+  if (!reputation) return false;
+  return reputation.asSender.ratingCount > 0 || (reputation.recentRatingCommentsByRole?.asSender.length ?? 0) > 0;
+}
 
 function isMissing(value: number | null | undefined): boolean {
   return value === null || value === undefined || Number.isNaN(value);
@@ -45,11 +84,51 @@ export function formatRatingCount(count: number | null | undefined): string {
   return count === 1 ? "1 calificación" : `${count} calificaciones`;
 }
 
+/** Aviso de las calificaciones que faltan para mostrar el puntaje ("Te faltan 2 calificaciones…"). Con las que ya hay
+ * (`ratingCount`) más las que faltan se llega al umbral compartido con el backend. `""` si ya no falta ninguna. */
+export function formatRatingsMissing(ratingCount: number | null | undefined): string {
+  const have = isMissing(ratingCount) ? 0 : (ratingCount as number);
+  const missing = MIN_RATINGS_FOR_ESTABLISHED_PROFILE - have;
+  if (missing <= 0) return "";
+  return `${missing === 1 ? "Te falta 1 calificación" : `Te faltan ${missing} calificaciones`} para mostrar tu puntaje.`;
+}
+
 const RATING_DATE_FORMATTER = new Intl.DateTimeFormat("es-AR", {
   day: "numeric",
   month: "short",
   year: "numeric",
 });
+
+/** Rol de quien calificó, en el envío de esa reseña. `null`/ausente (envío que ya no lo ubica, o un backend anterior): no se muestra. */
+export function formatRaterRole(role: ShipmentPartyRole | null | undefined): string | null {
+  if (role === "sender") return "Emisor";
+  if (role === "carrier") return "Transportista";
+  if (role === "receiver") return "Receptor";
+  return null;
+}
+
+/**
+ * Si la reseña muestra la insignia con el rol de quien calificó: una sola regla para el carrusel y para "Ver todas".
+ * Solo cuando calificó el emisor o el receptor (o sea, el calificado era el transportista, que es donde distinguir
+ * quién fue aporta); las que hace el transportista no la llevan, porque siempre son suyas.
+ */
+export function shouldShowRaterRole(comment: Pick<RecentRatingComment, "raterRole">): boolean {
+  return comment.raterRole === "sender" || comment.raterRole === "receiver";
+}
+
+/** Nombre que pone `svc-users` cuando la cuenta de quien calificó ya no existe (MOVO-39): no es un nombre que se pueda buscar. */
+const DELETED_RATER_NAME = "Usuario de Movo";
+
+/** Reseñas cuyo calificador coincide con `query` (sin tildes ni mayúsculas, en cualquier parte del nombre). Búsqueda vacía: todas. */
+export function filterRatingsByRaterName(comments: RecentRatingComment[], query: string): RecentRatingComment[] {
+  const needle = normalizeSearchText(query.trim());
+  if (!needle) return comments;
+  return comments.filter((c) => {
+    // El texto de respaldo de una cuenta borrada no es lo que la persona recuerda: no matchea.
+    if (!c.raterName || c.raterName === DELETED_RATER_NAME) return false;
+    return normalizeSearchText(c.raterName).includes(needle);
+  });
+}
 
 /** Fecha de un comentario de calificación (MOVO-154, AC6) — mismo patrón de
  * `Intl.DateTimeFormat("es-AR", ...)` que `shipment-format.ts`/`trip-format.ts`. */
@@ -57,27 +136,27 @@ export function formatRatingDate(createdAt: string): string {
   return RATING_DATE_FORMATTER.format(new Date(createdAt));
 }
 
-/** Nombre propio o compuesto ("Ana-Maria") a Title Case — nunca se confía en cómo
- * quedó guardado (DNI/formulario pueden traerlo en mayúsculas, minúsculas o mezclado),
- * así que arranca de un `toLocaleLowerCase` antes de capitalizar cada palabra. Único
- * punto de esta lógica — todo lugar de la app que muestra un nombre de usuario pasa
- * por acá, en vez de confiar en el casing que vino de la fuente (input del usuario,
- * import de datos, etc.). */
+/** Nombre para mostrar. El backend guarda el nombre ya normalizado (`normalizePersonName`: nombre y apellido por separado, con las
+ * partículas "de", "del", "la" en minúscula), así que sobre un nombre completo se corrige palabra por palabra, solo lo que
+ * está todo en mayúsculas o todo en minúsculas (cuentas anteriores, tipeadas a mano): una palabra ya bien escrita ("Del" de
+ * "Julia Del Valle", "DiCaprio") se respeta, porque en un nombre completo no se sabe dónde empieza el apellido. */
 export function capitalizeName(name: string | null | undefined): string {
-  return (name ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) =>
-      word
-        .split("-")
-        .map((part) =>
-          part ? part.charAt(0).toLocaleUpperCase("es-AR") + part.slice(1).toLocaleLowerCase("es-AR") : part,
-        )
-        .join("-"),
-    )
+  const clean = (name ?? "").trim().replace(/\s+/g, " ");
+  if (!clean) return "";
+  return clean
+    .split(" ")
+    .map((word, index) => {
+      const lower = word.toLocaleLowerCase("es-AR");
+      const isUniform = word === lower || word === word.toLocaleUpperCase("es-AR");
+      if (!isUniform) return word;
+      // Una partícula después de la primera palabra va en minúscula ("de la Cruz").
+      if (index > 0 && PARTICLES.has(lower)) return lower;
+      return normalizePersonName(lower);
+    })
     .join(" ");
 }
+
+const PARTICLES: ReadonlySet<string> = new Set(["de", "del", "la", "las", "los", "y", "e", "da", "das", "do", "dos", "di", "van", "von", "der"]);
 
 const GREETING_DATE_FORMATTER = new Intl.DateTimeFormat("es-AR", {
   weekday: "long",

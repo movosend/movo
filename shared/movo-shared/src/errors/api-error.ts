@@ -93,6 +93,8 @@ export type ApiErrorCode =
   | "OFFER_DATE_OUT_OF_RANGE"
   | "OFFER_DUPLICATE_ACTIVE"
   | "OFFER_PICKUP_WINDOW_INVALID"
+  // DD-060: la franja efectiva de la oferta ya terminó; la oferta nacería vencida.
+  | "OFFER_PICKUP_WINDOW_IN_PAST"
   | "OFFER_NOT_EDITABLE"
   | "HANDSHAKE_QR_EXPIRED"
   | "HANDSHAKE_DISTANCE_EXCEEDED"
@@ -101,6 +103,8 @@ export type ApiErrorCode =
   | "HANDSHAKE_INVALID_SHIPMENT_STATE"
   // MOVO-270: el plazo del retiro (ventana + gracia) ya venció; el barrido cierra el envío.
   | "HANDSHAKE_PICKUP_DEADLINE_PASSED"
+  // DD-061: el retiro exige el viaje del transportista iniciado.
+  | "HANDSHAKE_TRIP_NOT_STARTED"
   | "ROUTING_SERVICE_ERROR"
   | "ROUTING_SERVICE_UNAVAILABLE"
   // MOVO-221 / MOVO-252: rediseño de estados de viaje (declared/active/completed).
@@ -406,7 +410,22 @@ export type ApiErrorCode =
   | "DISPUTE_PARTIAL_ABOVE_MAXIMUM"
   // MOVO-342 (ADR-025): reportes del panel.
   // Rango de fechas inválido, invertido, futuro o más largo que `REPORT_RANGE_MAX_DAYS`; `details.reason` (400).
-  | "REPORT_RANGE_INVALID";
+  | "REPORT_RANGE_INVALID"
+  // Cola de revisión manual de KYC del panel: la sesión no existe (404), el caso ya no está en revisión o cambió
+  // mientras se decidía (409) o el usuario abrió una verificación más nueva (409).
+  | "KYC_SESSION_NOT_FOUND"
+  | "KYC_REVIEW_STATUS_CHANGED"
+  | "KYC_REVIEW_SUPERSEDED"
+  // Didit no conoce la sesión cuyo detalle se pidió (422, no 404: el cliente interno de svc-admin lee un 404 como "no existe el objetivo").
+  | "KYC_EVIDENCE_NOT_FOUND"
+  // Otro admin está decidiendo el mismo caso en este momento (409).
+  | "KYC_REVIEW_IN_PROGRESS"
+  // No se puede aprobar una identidad en revisión si el documento no trae un nombre y un apellido legibles: el nombre de la
+  // cuenta sale del documento (DD-065), así que la única salida es rechazar para que la persona repita (409).
+  | "KYC_REVIEW_IDENTITY_MISSING"
+  // Didit no respondió o respondió 5xx al pedido de decisión: el cambio pudo haberse aplicado o no (502). A diferencia de
+  // KYC_PROVIDER_ERROR (Didit rechazó el pedido), no es un rechazo seguro.
+  | "KYC_PROVIDER_UNCONFIRMED";
 
 /**
  * Datos extra y opcionales de un error, para que el cliente reaccione sin parsear el

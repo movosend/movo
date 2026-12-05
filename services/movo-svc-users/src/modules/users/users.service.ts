@@ -10,6 +10,8 @@ import {
   MutualConnections,
   OwnAccountSanction,
   RecentRatingComment,
+  RecentRatingCommentsByRole,
+  ProfileRatingRole,
   VehicleProfile as SharedVehicleProfile,
 } from "@movo/shared";
 import { PrismaClient, UserRole as PrismaUserRole } from "../../generated/prisma/client";
@@ -290,28 +292,6 @@ export function createUsersService(
     return rows.map((row) => ({ ...row, raterName: names.get(row.raterId) ?? "Usuario de Movo" }));
   }
 
-  /** MOVO-152 AC2: solo se llama al componer un perfil completo (`getPublicProfile`),
-   * nunca desde `searchUsers` -- ver el comentario de `PublicProfile.recentRatingComments`
-   * en `@movo/shared`. Mismo criterio de "nunca lanza" que `resolveReputationSummary`.
-   * MOVO-170 sumó `raterName` acá, y una variante paginada (`GET /users/:id/ratings`,
-   * "ver todas las calificaciones") para cuando el caller manda `cursor`. */
-  async function resolveRecentRatingComments(
-    userId: string,
-    limit: number = RECENT_RATING_COMMENTS_LIMIT,
-    cursor?: string,
-  ): Promise<{ items: RecentRatingComment[]; nextCursor: string | null }> {
-    try {
-      const { items, nextCursor } = await shipmentsClient.findRecentRatingComments(userId, limit, cursor);
-      return { items: await enrichWithRaterNames(items), nextCursor };
-    } catch (error) {
-      logger.warn(
-        { userId, event: "reputation_recent_comments_fetch_failed", error: (error as Error).message },
-        "No se pudieron obtener las calificaciones recientes de svc-shipments"
-      );
-      return { items: [], nextCursor: null };
-    }
-  }
-
   /** MOVO-300: motivo y plazo de la sanción vigente, para el aviso de la app. `user.status`
    * ya es el efectivo (`effectiveAccountStatus`): una suspensión vencida que el barrido
    * todavía no cerró llega como `active` y no se consulta. */
@@ -344,26 +324,47 @@ export function createUsersService(
     );
   }
 
+  /** Las últimas del perfil público, todas y por pestaña, en una sola llamada a `svc-shipments` y un solo lookup de
+   * nombres. Si falla, no hay listas por rol (`byRole: undefined`): el cliente cae a la general, que también queda
+   * vacía, en vez de mostrar una pestaña vacía como si no hubiera reseñas. */
+  async function resolveProfileRatingComments(
+    userId: string
+  ): Promise<{ all: RecentRatingComment[]; byRole: RecentRatingCommentsByRole | undefined }> {
+    try {
+      const { all, asSender, asCarrier } = await shipmentsClient.findRecentRatingCommentsByRole(
+        userId,
+        RECENT_RATING_COMMENTS_LIMIT
+      );
+      const named = new Map((await enrichWithRaterNames([...all, ...asSender, ...asCarrier])).map((c) => [c.id, c]));
+      const withName = (rows: RawRecentRatingComment[]) => rows.map((row) => named.get(row.id) ?? { ...row, raterName: "Usuario de Movo" });
+      return { all: withName(all), byRole: { asSender: withName(asSender), asCarrier: withName(asCarrier) } };
+    } catch (error) {
+      logger.warn(
+        { userId, event: "reputation_recent_comments_fetch_failed", error: (error as Error).message },
+        "No se pudieron obtener las calificaciones recientes de svc-shipments"
+      );
+      return { all: [], byRole: undefined };
+    }
+  }
+
   async function composePublicProfile(user: User, includeComments: boolean): Promise<PublicProfile> {
-    const [summary, recentRatingCommentsPage, vehicle] = await Promise.all([
+    const [summary, comments, vehicle] = await Promise.all([
       resolveReputationSummary(user.id),
-      includeComments
-        ? resolveRecentRatingComments(user.id)
-        : Promise.resolve<{ items: RecentRatingComment[]; nextCursor: string | null }>({ items: [], nextCursor: null }),
+      includeComments ? resolveProfileRatingComments(user.id) : Promise.resolve({ all: [], byRole: undefined }),
       // MOVO-172: se resuelve siempre, incluso para `searchUsers` (donde el schema de
       // `GET /users/search` termina descartando el campo) -- mismo trade-off ya
       // aceptado para `bio` en MOVO-171, se prioriza consistencia con ese patrón
       // sobre evitar esta query extra.
       vehicleProfileRepository.findByUserId(user.id),
     ]);
-    const recentRatingComments = recentRatingCommentsPage.items;
     const reputation = summary ?? { ...NO_REPUTATION, asSender: NO_REPUTATION, asCarrier: NO_REPUTATION };
     return toPublicProfile(
       user,
       reputation,
       summary?.transactionCounts ?? NO_TRANSACTION_COUNTS,
-      recentRatingComments,
-      vehicle ? toSharedVehicleProfile(vehicle) : null
+      comments.all,
+      vehicle ? toSharedVehicleProfile(vehicle) : null,
+      comments.byRole
     );
   }
 
@@ -436,12 +437,13 @@ export function createUsersService(
       id: string,
       limit: number,
       cursor?: string,
+      role?: ProfileRatingRole,
     ): Promise<{ items: RecentRatingComment[]; nextCursor: string | null }> {
       const user = await repository.findById(id);
       if (!user || user.status === AccountStatus.DELETED) {
         throw new ApiError(404, "USER_NOT_FOUND", "Usuario no encontrado.");
       }
-      const { items, nextCursor } = await shipmentsClient.findRecentRatingComments(id, limit, cursor);
+      const { items, nextCursor } = await shipmentsClient.findRecentRatingComments(id, limit, cursor, role);
       return { items: await enrichWithRaterNames(items), nextCursor };
     },
 
@@ -925,16 +927,22 @@ export function createUsersService(
         (input.firstName !== undefined && input.firstName !== user.firstName) ||
         (input.lastName !== undefined && input.lastName !== user.lastName);
 
-      // Decisión de refinamiento (MOVO-133): el nombre ya quedó validado contra el
-      // documento por Didit (MOVO-72) cuando se aprueba el KYC de identidad --
-      // permitir cambiarlo después rompería esa garantía. Reenviar el mismo nombre que
+      // Decisión de refinamiento (MOVO-133): al aprobarse el KYC de identidad el nombre pasa a ser
+      // el del documento (lo escribe `kyc.service.ts` con lo que lee Didit) -- permitir cambiarlo
+      // después rompería esa garantía. Reenviar el mismo nombre que
       // ya tiene no cuenta como cambio (nameChanged en false), así que no rompe con un
       // PATCH idempotente.
-      if (nameChanged && user.kycStatusIdentity === KycStatus.APPROVED) {
+      // También mientras la verificación está en curso o en revisión: ahí el nombre guardado es el que leyó Didit del documento, y
+      // un nombre tipeado por la persona se confundiría con él y quedaría confirmado al aprobar.
+      const nameLocked =
+        user.kycStatusIdentity === KycStatus.APPROVED ||
+        user.kycStatusIdentity === KycStatus.MANUAL_REVIEW ||
+        user.kycStatusIdentity === KycStatus.PENDING;
+      if (nameChanged && nameLocked) {
         throw new ApiError(
           409,
           "PROFILE_NAME_LOCKED_BY_KYC",
-          "El nombre no se puede modificar porque el KYC de identidad ya fue aprobado."
+          "El nombre no se puede modificar mientras la verificación de identidad está en curso, en revisión o aprobada."
         );
       }
 

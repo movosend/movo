@@ -17,10 +17,12 @@ const STATUS_LABEL: Record<ShipmentStatus, string> = {
   // "Asignado" y no "Sin asignar".
   [ShipmentStatus.ASSIGNMENT_PENDING]: "Asignado",
   // MOVO-208: transportista ya asignado, pero el hold de fondos todavía no se creó
-  // (retiro a más de N días, MOVO-12 opción B) -- distinto de "Asignado" (`ASSIGNED`),
+  // (retiro a más de N días, MOVO-12 opción B) -- distinto de "Por retirar" (`ASSIGNED`),
   // que sí implica fondos reservados.
   [ShipmentStatus.ASSIGNED_UNFUNDED]: "Fondos pendientes",
-  [ShipmentStatus.ASSIGNED]: "Asignado",
+  // "Por retirar" y no "Asignado" (jerga del sistema): el mismo texto que la tarjeta de Inicio y "Mis ofertas".
+  // `assignment_pending` sigue "Asignado" (MOVO-248): ahí el retiro todavía no está confirmado.
+  [ShipmentStatus.ASSIGNED]: "Por retirar",
   [ShipmentStatus.IN_TRANSIT]: "En camino",
   [ShipmentStatus.DELIVERED]: "Entregado",
   // MOVO-208: entregado Y pago liberado (MOVO-212) -- todavía inalcanzable en
@@ -39,6 +41,15 @@ const STATUS_LABEL: Record<ShipmentStatus, string> = {
 export const FULFILLED_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
   ShipmentStatus.DELIVERED,
   ShipmentStatus.COMPLETED,
+];
+
+/** Estados en que el detalle muestra la sección de calificaciones y le pregunta al backend a quién se puede calificar:
+ * además de los entregados, un cancelado (el emisor califica al transportista que no se presentó) y uno en disputa
+ * (lo resuelto a favor del emisor termina `cancelled`, DD-056). Quién califica lo decide el backend, no este gate. */
+export const RATING_SECTION_STATUSES: readonly ShipmentStatus[] = [
+  ...FULFILLED_SHIPMENT_STATUSES,
+  ShipmentStatus.CANCELLED,
+  ShipmentStatus.DISPUTED,
 ];
 
 export function shipmentStatusLabel(
@@ -172,6 +183,8 @@ export function isFundingWindowOpen(
   return !Number.isNaN(pickupStart) && pickupStart - FUNDING_WINDOW_DAYS * 86_400_000 <= now.getTime();
 }
 
+const TRIP_NOT_STARTED_SENDER_TEXT = "Vas a poder entregarle el paquete cuando el transportista inicie su viaje.";
+
 /** Acción contextual del pie del detalle del envío (MOVO-194 AC2): una sola por
  * combinación rol + estado. `assigned_unfunded` no tiene CTA porque la máquina de
  * estados rechaza `assigned_unfunded -> in_transit` (MOVO-208). */
@@ -179,7 +192,7 @@ export function shipmentDetailCta(
   role: ShipmentDetailRole | null,
   status: ShipmentStatus,
   shipmentId: string,
-  options?: { fundingWindowOpen?: boolean },
+  options?: { fundingWindowOpen?: boolean; carrierTripActive?: boolean },
 ): ShipmentDetailCta | null {
   const base = `/(app)/shipments/${shipmentId}`;
   // MOVO-269: el emisor reserva los fondos (con tarjeta guardada + CVV) al aceptar una oferta
@@ -192,6 +205,14 @@ export function shipmentDetailCta(
   }
   if (status === ShipmentStatus.ASSIGNED_UNFUNDED && (role === "sender" || role === "carrier")) {
     return { kind: "info", text: FUNDS_PENDING_INFO_TEXT };
+  }
+  // DD-061: sin el viaje iniciado no hay retiro. `undefined` (el Home no lo tiene) no cambia nada:
+  // el detalle y el wizard lo resuelven, y el backend responde `HANDSHAKE_TRIP_NOT_STARTED`.
+  if (status === ShipmentStatus.ASSIGNED && options?.carrierTripActive === false) {
+    if (role === "sender") return { kind: "info", text: TRIP_NOT_STARTED_SENDER_TEXT };
+    if (role === "carrier") {
+      return { kind: "action", label: "Iniciar viaje", path: "/(app)/carrier/trips", icon: "package" };
+    }
   }
   if (role === "sender" && status === ShipmentStatus.ASSIGNED) {
     return { kind: "action", label: SENDER_PICKUP_CTA_LABEL, path: `${base}/handshake`, icon: "qr" };
@@ -309,6 +330,10 @@ export function shipmentEventTitle(
   // emisor eligió al transportista. Titularla por el `toStatus` la mostraba como
   // "Buscando transportista", justo cuando la búsqueda terminó. El pago pendiente va
   // como detalle (`shipmentEventDetail`).
+  // DD-056: la salida de `disputed` es la resolución de la disputa, no una entrega ni una cancelación del emisor.
+  // Titularla por el `toStatus` decía "Pago liberado, envío cerrado" en un no-retiro que nunca se entregó.
+  if (isDisputeResolution(toStatus, fromStatus)) return "Disputa resuelta";
+
   if (isOfferAcceptance(toStatus, fromStatus)) {
     if (options?.isCarrier) return "El emisor aceptó tu oferta";
     const carrier = options?.carrierName;
@@ -385,6 +410,7 @@ export function shipmentEventDetail(
     return "Publicado para transportistas";
   }
   if (isOfferAcceptance(toStatus, fromStatus)) {
+    if (toStatus === ShipmentStatus.ASSIGNED) return "Se paga en efectivo al retirar";
     return toStatus === ShipmentStatus.ASSIGNED_UNFUNDED
       ? "El pago se reserva más cerca del retiro"
       : "Falta reservar el pago";
@@ -392,10 +418,29 @@ export function shipmentEventDetail(
   return null;
 }
 
-function isOfferAcceptance(toStatus: ShipmentStatus, fromStatus: ShipmentStatus | null): boolean {
+/**
+ * Si la transición es el emisor aceptando una oferta: desde `published` a `assignment_pending`/`assigned_unfunded`
+ * (con tarjeta) o directo a `assigned` (en efectivo, sin reserva de pago, MOVO-37). Fuente única para la línea de
+ * tiempo y el chat.
+ */
+export function isOfferAcceptance(toStatus: ShipmentStatus, fromStatus: ShipmentStatus | null): boolean {
   return (
     fromStatus === ShipmentStatus.PUBLISHED &&
-    (toStatus === ShipmentStatus.ASSIGNMENT_PENDING || toStatus === ShipmentStatus.ASSIGNED_UNFUNDED)
+    (toStatus === ShipmentStatus.ASSIGNMENT_PENDING ||
+      toStatus === ShipmentStatus.ASSIGNED_UNFUNDED ||
+      toStatus === ShipmentStatus.ASSIGNED)
+  );
+}
+
+/**
+ * Si la transición es la resolución de una disputa desde el panel (DD-056): `disputed → completed` (a favor del
+ * transportista o parcial) o `disputed → cancelled` (a favor del emisor). Son las únicas salidas de `disputed`.
+ * Fuente única para la línea de tiempo y el chat.
+ */
+export function isDisputeResolution(toStatus: ShipmentStatus, fromStatus: ShipmentStatus | null): boolean {
+  return (
+    fromStatus === ShipmentStatus.DISPUTED &&
+    (toStatus === ShipmentStatus.COMPLETED || toStatus === ShipmentStatus.CANCELLED)
   );
 }
 
@@ -406,7 +451,10 @@ function isOfferAcceptance(toStatus: ShipmentStatus, fromStatus: ShipmentStatus 
  * backend guarda texto interno ("Oferta <uuid> aceptada", "Handshake de retiro
  * confirmado") que no está pensado para el usuario.
  */
-export function shouldShowEventReason(toStatus: ShipmentStatus): boolean {
+export function shouldShowEventReason(toStatus: ShipmentStatus, fromStatus: ShipmentStatus | null = null): boolean {
+  // La resolución de una disputa no muestra el motivo crudo ("Disputa resuelta a favor del transportista"): en su
+  // lugar va el resultado visto por quien mira (`disputeOutcomeText`).
+  if (isDisputeResolution(toStatus, fromStatus)) return false;
   return toStatus === ShipmentStatus.CANCELLED || toStatus === ShipmentStatus.REJECTED_BY_RECEIVER;
 }
 

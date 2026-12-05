@@ -367,6 +367,8 @@ export interface ActiveShipmentResult {
   isToday: boolean;
   pickupWindowExpired: boolean;
   tripId: string | null;
+  /** El viaje del transportista ya está en curso (`active`): en `assigned`, ya salió a retirar. */
+  tripStarted: boolean;
   /** MOVO-278 (DD-045): marca de `in_transit` demorado (MOVO-258 D4), `null` si no la tiene. */
   transitAnomalyFlaggedAt: Date | null;
   /** MOVO-37: modalidad de pago. */
@@ -1426,8 +1428,8 @@ export function createShipmentsService(
         "Los datos del envío cambiaron después de cotizar. Volvé a cotizar el envío."
       );
     }
-    const { suggestedPriceArs, calculationMethod, highDemand, breakdown } = result.quote;
-    return { suggestedPriceArs, calculationMethod, highDemand, ...(breakdown ? { breakdown } : {}) };
+    const { suggestedPriceArs, calculationMethod, highDemand, breakdown, demandContext } = result.quote;
+    return { suggestedPriceArs, calculationMethod, highDemand, ...(breakdown ? { breakdown } : {}), ...(demandContext ? { demandContext } : {}) };
   }
 
   return {
@@ -1459,6 +1461,7 @@ export function createShipmentsService(
         highDemand: quote.highDemand,
         calculationMethod: quote.calculationMethod,
         ...(quote.breakdown ? { breakdown: quote.breakdown } : {}),
+        ...(quote.demandContext ? { demandContext: quote.demandContext } : {}),
         fingerprint: quoteFingerprint(input),
       });
       return {
@@ -1489,8 +1492,9 @@ export function createShipmentsService(
           "El fin de la franja de retiro debe ser posterior al inicio."
         );
       }
-      if (toRealInstant(windowStartAt) < new Date()) {
-        throw new ApiError(422, "SHIPMENT_PICKUP_WINDOW_IN_PAST", "La franja de retiro no puede estar en el pasado.");
+      // DD-060: una franja en curso sigue sirviendo; solo se rechaza la que ya terminó.
+      if (toRealInstant(windowEndAt) <= new Date()) {
+        throw new ApiError(422, "SHIPMENT_PICKUP_WINDOW_IN_PAST", "La franja de retiro ya terminó.");
       }
 
       // AC5 — el receptor tiene que existir y tener KYC de identidad aprobado.
@@ -1591,6 +1595,8 @@ export function createShipmentsService(
           quote.breakdown?.distanceKm ??
           roadDistanceEstimateKm(input.pickupLat, input.pickupLng, input.deliveryLat, input.deliveryLng),
         quoteBreakdown: quote.breakdown ?? null,
+        demandPublishedShipments: quote.demandContext?.publishedShipments ?? null,
+        demandAvailableCarriers: quote.demandContext?.availableCarriers ?? null,
         receiverConfirmationDeadline,
         paymentMethod,
       });
@@ -2024,6 +2030,11 @@ export function createShipmentsService(
         input.offeredPickupTimeWindowEnd || null,
         shipment.pickupTimeWindowEnd
       );
+      // DD-060: con ofertas para hoy, la franja efectiva puede haber terminado (una ya
+      // pasada, o la del envío aplicada a un día anterior): la oferta nacería vencida.
+      if (expiresAt <= new Date()) {
+        throw new ApiError(422, "OFFER_PICKUP_WINDOW_IN_PAST", "La franja de retiro propuesta ya terminó.");
+      }
 
       const offer = await offerRepository.create({
         shipmentId: input.shipmentId,
@@ -2377,7 +2388,7 @@ export function createShipmentsService(
       callerId: string,
       reason?: string,
       expectedPenaltyArs?: number,
-      options: { onlyFrom?: readonly ShipmentStatus[]; admin?: AdminStatusActor } = {}
+      options: { onlyFrom?: readonly ShipmentStatus[]; admin?: AdminStatusActor; sanctionWithdrawal?: boolean } = {}
     ): Promise<Shipment> {
       const shipment = await repository.findById(shipmentId);
       if (!shipment) {
@@ -2471,6 +2482,7 @@ export function createShipmentsService(
         expectedFrom: previousStatus,
         ...(penaltyArs > 0 ? { cancellationPenaltyArs: penaltyArs } : {}),
         ...(options.admin ? { adminActor: { kind: options.admin.kind, name: options.admin.adminName } } : {}),
+        ...(options.sanctionWithdrawal ? { sanctionWithdrawal: true } : {}),
       });
 
       // MOVO-210 (AC12): mientras la asignación espera el pago puede haber un hold ya creado (el
@@ -3290,6 +3302,26 @@ export function createShipmentsService(
         );
       }
 
+      // Si el viaje del transportista ya arrancó (feedback de TestFlight: el receptor veía "todavía no salió" con el
+      // transportista yendo a retirar). Un lookup por viaje distinto; si falla, se informa como no iniciado.
+      const startedTripIds = new Set<string>();
+      const tripIds = new Set(Array.from(tripIdByShipmentId.values()).filter((id): id is string => id !== null));
+      if (tripRepository && tripIds.size > 0) {
+        await Promise.all(
+          Array.from(tripIds).map(async (tripId) => {
+            try {
+              const trip = await tripRepository.findById(tripId);
+              if (trip?.status === TripStatus.ACTIVE) startedTripIds.add(tripId);
+            } catch (err) {
+              logger?.warn(
+                { err, event: "active_shipment_trip_lookup_failed", tripId },
+                "No se pudo resolver el estado del viaje de un envío activo"
+              );
+            }
+          })
+        );
+      }
+
       const now = new Date();
       return shipments.map((shipment) => {
         // Garantizado por `ACTIVE_SHIPMENT_STATUSES` -- `repository.listActiveShipments`
@@ -3318,6 +3350,7 @@ export function createShipmentsService(
             now
           ),
           tripId: tripIdByShipmentId.get(shipment.id) ?? null,
+          tripStarted: startedTripIds.has(tripIdByShipmentId.get(shipment.id) ?? ""),
           transitAnomalyFlaggedAt: shipment.transitAnomalyFlaggedAt,
           paymentMethod: shipment.paymentMethod,
         };
@@ -3350,9 +3383,14 @@ export function createShipmentsService(
     async getMyRoute(
       carrierId: string,
       location: { lat: number; lng: number },
-      tripId?: string,
-      callerRoles: UserRole[] = [],
+      options: {
+        tripId?: string;
+        callerRoles?: UserRole[];
+        /** MOVO-357: rumbo del auto, solo para la línea por calles (el optimizador no lo usa). */
+        heading?: number;
+      } = {},
     ): Promise<CarrierRoute> {
+      const { tripId, callerRoles = [], heading } = options;
       if (tripId) {
         if (!tripRepository) {
           throw new Error("getMyRoute requiere tripRepository (ShipmentsServiceOptions) para validar tripId.");
@@ -3417,7 +3455,11 @@ export function createShipmentsService(
       // 5. MOVO-346: camino por calles en el orden de la ruta (optimizada o degradada). El store
       // nunca tira: si el proveedor falla, `polyline: null` y el mapa cae a las rectas.
       if (!routePolylineStore) return route;
-      const polyline = await routePolylineStore.get(carrierId, location, route.stops);
+      const polyline = await routePolylineStore.get(
+        carrierId,
+        heading === undefined ? location : { ...location, heading },
+        route.stops,
+      );
       return { ...route, polyline };
     },
 

@@ -76,6 +76,23 @@ describe("createGoogleRoutesProvider", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).not.toHaveProperty("intermediates");
   });
 
+  it("manda el rumbo del origen si viene, y sin él no agrega el campo (MOVO-357)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ routes: [{ distanceMeters: 1, duration: "1s", polyline: { encodedPolyline: "x" } }] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = createGoogleRoutesProvider({ apiKey: "test-key" });
+
+    await provider.getRoute({ origin, destination, originHeading: 270 });
+    await provider.getRoute({ origin, destination });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).origin).toEqual({
+      location: { latLng: { latitude: origin.lat, longitude: origin.lng }, heading: 270 },
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).origin.location).not.toHaveProperty("heading");
+  });
+
   it("mode live falla con ApiError 501 sin llamar a Google", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -99,6 +116,33 @@ describe("createGoogleRoutesProvider", () => {
       statusCode: 502,
       code: "ROUTES_PROVIDER_ERROR",
     } satisfies Partial<ApiError>);
+  });
+
+  it("un rechazo de Google (403) sale como 502 y deja en el log el status y el mensaje, sin la key", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: async () => ({ error: { code: 403, status: "PERMISSION_DENIED", message: "The caller does not have permission" } }),
+      }),
+    );
+    const warn = vi.fn();
+
+    const provider = createGoogleRoutesProvider({ apiKey: "secret-key", log: { warn } as never });
+
+    await expect(provider.getRoute({ origin, destination })).rejects.toMatchObject({
+      statusCode: 502,
+      code: "ROUTES_PROVIDER_ERROR",
+    });
+    expect(warn).toHaveBeenCalledWith(
+      {
+        google: { httpStatus: 403, googleStatus: "PERMISSION_DENIED", googleMessage: "The caller does not have permission" },
+        op: "computeRoutes",
+      },
+      "google_routes_error",
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret-key");
   });
 
   it("traduce una respuesta sin rutas a ApiError 422 ROUTE_NOT_FOUND", async () => {

@@ -1,4 +1,3 @@
-import { TRIP_PICKUP_WINDOW_LEAD_HOURS } from "../domain/trip-compatibility";
 import { toPaymentMethod } from "./payment-method";
 import { DisputeReason, DisputeStatus, OfferStatus, PaymentMethod, ShipmentStatus, TripStatus } from "@movo/shared";
 import type { PickupMissedAttribution, ShipmentParties } from "@movo/shared";
@@ -23,6 +22,7 @@ import {
 } from "./dispute-repository";
 import { transition as offerTransition } from "../domain/offer-state-machine";
 import { toArgentinaCalendarDate } from "../domain/pickup-window";
+import { completeFinishedActiveTrips, expireEmptyActiveTrips } from "./trip-repository";
 import {
   Shipment,
   ShipmentEvent,
@@ -303,8 +303,6 @@ function availableShipmentsWhereSql(params: {
   pickupBox: { latMin: number; latMax: number; lngMin: number; lngMax: number };
   deliveryBox: { latMin: number; latMax: number; lngMin: number; lngMax: number } | null;
   pickupDate: Date | null;
-  /** MOVO-314: salida del viaje -- exige que caiga dentro de la ventana de retiro del envío. */
-  departureAt: Date | null;
   excludePartyIds: string[];
 }): Prisma.Sql {
   const deliveryBoxFilter = params.deliveryBox
@@ -319,17 +317,6 @@ function availableShipmentsWhereSql(params: {
   // argentino que `trip.departureAt` (ver `toArgentinaCalendarDate`). `pickup_date` es
   // `@db.Date`, comparable por igualdad directa contra el `Date` ya anclado.
   const pickupDateFilter = params.pickupDate ? Prisma.sql`AND pickup_date = ${params.pickupDate}::date` : Prisma.empty;
-  // MOVO-314: misma regla que `tripDepartureFitsPickupWindow` (domain/trip-compatibility.ts),
-  // expresada en SQL: salida entre (inicio de ventana - LEAD) y el fin de la ventana.
-  const departureWindowFilter = params.departureAt
-    ? Prisma.sql`
-      AND ${params.departureAt}::timestamptz >=
-        ((pickup_date + pickup_time_window_start) AT TIME ZONE 'America/Argentina/Buenos_Aires')
-        - ${TRIP_PICKUP_WINDOW_LEAD_HOURS} * interval '1 hour'
-      AND ${params.departureAt}::timestamptz <=
-        ((pickup_date + pickup_time_window_end) AT TIME ZONE 'America/Argentina/Buenos_Aires')
-    `
-    : Prisma.empty;
   // MOVO-175 (DD-026): envíos donde el emisor o el receptor tienen un bloqueo con el
   // caller. Acá y no en un post-filtro, para que el conteo de paginación no diverja.
   const blockedPartiesFilter =
@@ -348,7 +335,6 @@ function availableShipmentsWhereSql(params: {
       AND pickup_lng BETWEEN ${params.pickupBox.lngMin} AND ${params.pickupBox.lngMax}
       ${deliveryBoxFilter}
       ${pickupDateFilter}
-      ${departureWindowFilter}
       ${blockedPartiesFilter}
   `;
 }
@@ -513,6 +499,8 @@ export interface UpdateStatusOptions {
    * (inmutable), con el nombre del admin como snapshot. Sin esto el evento es `normal`.
    */
   adminActor?: { kind: "manual" | "forced"; name: string };
+  /** MOVO-35 (DD-059): la cancelación la hace `sanction-effects` al suspender al emisor. Queda en el evento. */
+  sanctionWithdrawal?: boolean;
 }
 
 /** MOVO-310: penalidad de una baja del transportista todavía sin registrar en su cuenta corriente. */
@@ -707,8 +695,6 @@ export interface ShipmentRepository {
     radiusKm: number;
     maxDistanceKm?: number;
     pickupDate?: Date;
-    /** MOVO-314: salida del viaje; filtra por la ventana de retiro (`tripDepartureFitsPickupWindow`). */
-    departureAt?: Date;
     excludeUserId: string;
     /** MOVO-175: usuarios con un bloqueo con el caller -- se excluyen sus envíos como emisor o receptor. */
     excludePartyIds?: string[];
@@ -962,6 +948,9 @@ export interface ShipmentTrackingContext {
    * ordenados por id. Una posición se guarda solo si hay alguno, asociada al primero (o al
    * reportado, si es uno de ellos). Ausente: se decide solo con el estado del envío reportado. */
   persistableShipmentIds?: string[];
+  /** MOVO-359: envíos del viaje que todavía esperan su retiro (`assigned`), ordenados por
+   * id. Si hay más de uno no se sabe en qué orden pasa el vehículo por los retiros. Ausente: se asume uno solo. */
+  pendingPickupShipmentIds?: string[];
 }
 
 export class ShipmentNotFoundError extends Error {
@@ -1077,6 +1066,8 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
             highDemand: input.highDemand,
             distanceKm: input.distanceKm ?? null,
             ...(input.quoteBreakdown ? { quoteBreakdown: input.quoteBreakdown as unknown as Prisma.InputJsonValue } : {}),
+            demandPublishedShipments: input.demandPublishedShipments ?? null,
+            demandAvailableCarriers: input.demandAvailableCarriers ?? null,
             paymentMethod: input.paymentMethod ?? PaymentMethod.CARD,
             receiverConfirmationDeadline: input.receiverConfirmationDeadline ?? null,
             status: INITIAL_SHIPMENT_STATUS,
@@ -1345,6 +1336,9 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
             }
           : {};
 
+      // Viajes que quedaron sin paquetes y se cerraron en esta misma transacción: se informan con el evento.
+      let expiredTripIds: string[] = [];
+      let completedTripIds: string[] = [];
       const row = await db.$transaction(async (tx) => {
         // MOVO-118: compare-and-swap, mismo patrón que
         // `offer-repository.ts#acceptOffer` (MOVO-102/AC9). El WHERE
@@ -1388,8 +1382,28 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
             reason: reason ?? null,
             attribution: options.pickupMiss?.attribution ?? null,
             ...(options.adminActor && { kind: options.adminActor.kind, actorName: options.adminActor.name }),
+            ...(options.sanctionWithdrawal && { sanctionWithdrawal: true }),
           },
         });
+
+        // El envío suelta su viaje cuando se cancela o cuando el transportista se baja: se anotan
+        // los viajes de la oferta aceptada antes de cerrarla, para expirar al final los que se
+        // queden `active` sin paquetes (ver `expireEmptyActiveTrips`).
+        // Una disputa o un cierre desde el panel no sueltan el viaje, pero pueden terminar su
+        // último paquete: esos viajes se completan al final (ver `completeFinishedActiveTrips`).
+        const finishesTrip = to === ShipmentStatus.DISPUTED || to === ShipmentStatus.COMPLETED;
+        const acceptedTripIds =
+          to === ShipmentStatus.CANCELLED || revertsAssignment || finishesTrip
+            ? (
+                await tx.offer.findMany({
+                  where: { shipmentId: id, status: OfferStatus.ACCEPTED },
+                  select: { tripId: true },
+                })
+              )
+                .map((offer) => offer.tripId)
+                .filter((tripId): tripId is string => tripId !== null)
+            : [];
+        const releasedTripIds = finishesTrip ? [] : acceptedTripIds;
 
         // MOVO-334: el expediente nace con la transición. El índice único parcial
         // (`disputes_shipment_open_key`) es la red de seguridad de "una abierta por envío".
@@ -1499,6 +1513,15 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
           });
         }
 
+        // Feedback de TestFlight (build 17): sin esto el viaje seguía "en curso" con 0 paquetes
+        // hasta la próxima corrida del barrido (`trip-expiry-sweep.ts`, que queda como red).
+        if (releasedTripIds.length > 0) {
+          expiredTripIds = await expireEmptyActiveTrips(tx, releasedTripIds);
+        }
+        if (finishesTrip && acceptedTripIds.length > 0) {
+          completedTripIds = await completeFinishedActiveTrips(tx, acceptedTripIds);
+        }
+
         // `updateMany` no devuelve la fila actualizada (a diferencia de
         // `update`) — se reconstruye a mano en vez de pagar un SELECT extra,
         // mismo criterio que `accepted` en offer-repository.ts#acceptOffer.
@@ -1524,7 +1547,12 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
 
       // MOVO-201/AC4: recién después de que la transacción confirmó -- un rollback
       // (ej. ShipmentConcurrentModificationError) no debe cerrar ningún socket.
-      emitShipmentStatusChanged({ shipmentId: id, to });
+      emitShipmentStatusChanged({
+        shipmentId: id,
+        to,
+        ...(expiredTripIds.length > 0 ? { expiredTripIds } : {}),
+        ...(completedTripIds.length > 0 ? { completedTripIds } : {}),
+      });
 
       return mapShipmentRow(row, to === ShipmentStatus.REJECTED_BY_RECEIVER ? (reason ?? null) : null);
     },
@@ -1692,7 +1720,6 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
       radiusKm: number;
       maxDistanceKm?: number;
       pickupDate?: Date;
-      departureAt?: Date;
       excludeUserId: string;
       excludePartyIds?: string[];
       page: number;
@@ -1714,7 +1741,6 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
         pickupBox,
         deliveryBox,
         pickupDate: params.pickupDate ?? null,
-        departureAt: params.departureAt ?? null,
         excludePartyIds: params.excludePartyIds ?? [],
       });
 
@@ -2211,7 +2237,13 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
         persistableShipmentIds: activeRows
           .filter((r) => POSITION_PERSISTABLE_SHIPMENT_STATUSES.includes(r.status as ShipmentStatus))
           .map((r) => r.id),
+        pendingPickupShipmentIds: activeRows
+          .filter((r) => PENDING_PICKUP_STATUSES.includes(r.status as ShipmentStatus))
+          .map((r) => r.id),
       };
     },
   };
 }
+
+// `assigned_unfunded` no es trackeable (no entra en `activeRows`), así que no cuenta como retiro pendiente.
+const PENDING_PICKUP_STATUSES: ShipmentStatus[] = [ShipmentStatus.ASSIGNED];

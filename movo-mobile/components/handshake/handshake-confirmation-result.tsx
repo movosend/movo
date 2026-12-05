@@ -1,5 +1,7 @@
 import { useEffect, type ReactNode } from "react";
-import { Dimensions, Pressable, Text, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Easing,
   useAnimatedProps,
@@ -24,6 +26,12 @@ import { formatDurationSeconds } from "../../src/lib/time-format";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
+export interface SecondaryCta {
+  id: string;
+  label: string;
+  onPress: () => void;
+}
+
 interface HandshakeConfirmationResultProps {
   result: ConfirmHandshakeResult;
   /** Sin esta prop, no se muestra ningún CTA -- este componente sigue sin ser dueño
@@ -33,14 +41,11 @@ interface HandshakeConfirmationResultProps {
   /** Default por stage si no se pasa: "Ver la ruta" (retiro) / "Volver al envío"
    * (entrega). */
   ctaLabel?: string;
-  /** CTA secundario, opcional (MOVO-199 AC9: acceso a calificar a la contraparte
-   * desde el éxito de entrega) -- outline, debajo del primario dentro de la misma
-   * hoja. Sin esta prop no se renderiza nada, retrocompatible con los 3 callers que
-   * ya existían antes (`pickup/success.tsx`, `handshake-scan.tsx` standalone,
-   * `/dev-handshake`). Requiere `onCtaPress` (no tiene sentido un CTA secundario sin
-   * uno primario). */
-  secondaryCtaLabel?: string;
-  onSecondaryCtaPress?: () => void;
+  /** CTAs secundarios, opcionales (MOVO-199 AC9: calificar a las contrapartes desde el
+   * éxito de entrega; el transportista tiene dos, emisor y receptor) -- outline, uno
+   * debajo del otro, después del primario dentro de la misma hoja. Sin esta prop no se
+   * renderiza nada. Cada uno lleva el testID `${testID}-secondary-cta-${id}`. */
+  secondaryCtas?: readonly SecondaryCta[];
   /** Solo en la entrega: estado del cobro del transportista (MOVO-214 AC5). Lo pasa el wizard
    * de entrega; el receptor que escanea no lo recibe y no ve nada del pago (AC3). */
   paymentSlot?: ReactNode;
@@ -88,8 +93,7 @@ export function HandshakeConfirmationResult({
   result,
   onCtaPress,
   ctaLabel,
-  secondaryCtaLabel,
-  onSecondaryCtaPress,
+  secondaryCtas,
   paymentSlot,
   viewer = "carrier",
   testID,
@@ -129,7 +133,10 @@ export function HandshakeConfirmationResult({
     opacity: title.value,
     transform: [{ translateY: (1 - title.value) * 10 }],
   }));
-  const { width: screenW, height: screenH } = Dimensions.get("window");
+  // La pantalla ocupa toda la ventana, insets incluidos (feedback de TestFlight build 18: el lima no llegaba
+  // arriba ni abajo porque los callers lo envolvían en un SafeAreaView negro). Los insets se aplican adentro.
+  const insets = useSafeAreaInsets();
+  const { width: screenW, height: screenH } = useWindowDimensions();
   const wipeDiameter = Math.hypot(screenW, screenH) * 2.2;
 
   const sheetStyle = useAnimatedStyle(() => ({
@@ -160,6 +167,7 @@ export function HandshakeConfirmationResult({
 
   return (
     <View testID={testID} className="flex-1 overflow-hidden bg-ink-950">
+      <StatusBar style="dark" />
       <Animated.View
         pointerEvents="none"
         style={[
@@ -176,7 +184,7 @@ export function HandshakeConfirmationResult({
         ]}
       />
 
-      <View className="flex-1 items-center justify-center gap-6 px-8">
+      <View className="flex-1 items-center justify-center gap-6 px-8" style={{ paddingTop: insets.top }}>
         <Animated.View style={checkStyle}>
           <Svg width={72} height={72} viewBox="0 0 24 24" fill="none">
             <AnimatedPath
@@ -201,7 +209,10 @@ export function HandshakeConfirmationResult({
         </Animated.View>
       </View>
 
-      <Animated.View style={sheetStyle} className="gap-4 rounded-t-[14px] bg-paper px-5 pb-6 pt-5">
+      <Animated.View
+        style={[sheetStyle, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
+        className="gap-4 rounded-t-[14px] bg-paper px-5 pt-5"
+      >
         <Text className="font-mono text-[13px] text-ink-600">{shipmentCode}</Text>
 
         {isPickup ? (
@@ -234,15 +245,16 @@ export function HandshakeConfirmationResult({
           </Pressable>
         ) : null}
 
-        {onSecondaryCtaPress && secondaryCtaLabel ? (
+        {secondaryCtas?.map((cta) => (
           <Pressable
-            testID={testID ? `${testID}-secondary-cta` : undefined}
-            onPress={onSecondaryCtaPress}
+            key={cta.id}
+            testID={testID ? `${testID}-secondary-cta-${cta.id}` : undefined}
+            onPress={cta.onPress}
             className="w-full items-center justify-center rounded-lg border border-ink-950/15 py-3.5 active:opacity-70"
           >
-            <Text className="font-sans-semibold text-body text-ink-950">{secondaryCtaLabel}</Text>
+            <Text className="font-sans-semibold text-body text-ink-950">{cta.label}</Text>
           </Pressable>
-        ) : null}
+        ))}
       </Animated.View>
     </View>
   );

@@ -7,7 +7,7 @@ import { createNotificationsClient, NotificationsClient } from "../../adapters/n
 import { createShipmentRepository } from "../../repositories/shipment-repository";
 import { createRatingRepository } from "../../repositories/rating-repository";
 import { createDisputeRepository } from "../../repositories/dispute-repository";
-import { Rating, RatingCategoryScoresInput } from "../../models/rating";
+import { Rating, RatingCategoryScoresInput, RatingRole } from "../../models/rating";
 
 export interface RatingsRoutesOptions extends FastifyPluginOptions {
   /** Override solo para tests de integración -- evita depender de un `movo-svc-users`
@@ -140,6 +140,33 @@ export default async function ratingsRoutes(app: FastifyInstance, opts: RatingsR
       return ratings.map(toRatingDto);
     },
   );
+
+  app.get(
+    "/:id/ratings/eligibility",
+    {
+      schema: {
+        summary: "Si el caller puede calificar este envío",
+        description:
+          "Misma regla que el alta y la edición (estado, disputa activa o resuelta, ventana de 72 h), evaluada para " +
+          "el caller y cada contraparte que califica (el transportista, dos): el mobile la usa para no ofrecer " +
+          "calificar cuando el POST lo rechazaría. `reason` dice por qué no (null si puede) y `windowEndsAt`, hasta " +
+          "cuándo sí. Solo para las partes del envío (403 para el resto).",
+        tags: ["ratings"],
+        params: ratingsSchemas.shipmentIdParam,
+        response: {
+          200: ratingsSchemas.ratingEligibilityResponse,
+          401: ratingsSchemas.errorResponse,
+          403: ratingsSchemas.errorResponse,
+          404: ratingsSchemas.errorResponse,
+        },
+      },
+    },
+    async (request: FastifyRequest) => {
+      const callerId = requireUserIdFromHeader(request);
+      const { id } = request.params as { id: string };
+      return service.getRatingEligibility(id, callerId);
+    },
+  );
 }
 
 /**
@@ -172,9 +199,32 @@ export async function internalRatingsRoutes(app: FastifyInstance, _opts: Fastify
     },
     async (request: FastifyRequest) => {
       const { userId } = request.params as { userId: string };
-      const { limit, cursor } = request.query as { limit: number; cursor?: string };
-      const { items, nextCursor } = await service.listRecentRatingsForUser(userId, limit, cursor);
+      const { limit, cursor, role } = request.query as { limit: number; cursor?: string; role?: string };
+      // `role` es una lista separada por comas (el schema ya validó cada valor).
+      const roles = role ? (role.split(",") as RatingRole[]) : undefined;
+      const { items, nextCursor } = await service.listRecentRatingsForUser(userId, limit, cursor, roles);
       return { items: items.map(toRatingDto), nextCursor };
+    },
+  );
+
+  app.get(
+    "/users/:userId/ratings/recent-by-role",
+    {
+      schema: {
+        hide: true,
+        description:
+          "Perfil público: las últimas calificaciones recibidas, todas y por pestaña (emisor, transportista), en una " +
+          "sola llamada. Único consumidor: `svc-users` al componer `GET /users/:id`.",
+        params: ratingsSchemas.userIdParam,
+        querystring: ratingsSchemas.recentRatingsByRoleQuery,
+        response: { 200: ratingsSchemas.recentRatingsByRoleResponse },
+      },
+    },
+    async (request: FastifyRequest) => {
+      const { userId } = request.params as { userId: string };
+      const { limit } = request.query as { limit: number };
+      const { all, asSender, asCarrier } = await service.listRecentRatingsByRoleForUser(userId, limit);
+      return { all: all.map(toRatingDto), asSender: asSender.map(toRatingDto), asCarrier: asCarrier.map(toRatingDto) };
     },
   );
 

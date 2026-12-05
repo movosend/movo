@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
-import { DisputeReason, ShipmentStatus } from "@movo/shared";
+import { DisputeReason, DisputeStatus, ShipmentStatus } from "@movo/shared";
 import { buildApp } from "../src/app";
 import { createShipmentRepository, ShipmentRepository } from "../src/repositories/shipment-repository";
 import { CreateShipmentInput, PackageType, PhotoStage } from "../src/models/shipment";
@@ -247,6 +247,49 @@ describe("Calificaciones post-entrega — /shipments/:id/ratings (Postgres) — 
     expect(response.json().error.code).toBe("SHIPMENT_RATING_DISPUTE_ACTIVE");
   });
 
+  it("GET /ratings/eligibility: el receptor no puede calificar tras una disputa resuelta", async () => {
+    const shipmentId = await createDeliveredShipment();
+    await assignCarrier(shipmentId);
+    await shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, undefined, {
+      dispute: { openedBy: senderId, openedByRole: "sender", reason: DisputeReason.OTHER, description: "test" },
+    });
+    await app.db.dispute.updateMany({
+      where: { shipmentId },
+      data: {
+        status: DisputeStatus.RESOLVED,
+        outcome: "carrier",
+        carrierAmountArs: 4500,
+        senderAmountArs: 0,
+        paymentAction: "capture",
+        reasoning: "test",
+        resolvedBy: randomUUID(),
+        resolvedAt: new Date(),
+      },
+    });
+    // Fixture: la resolución real (MOVO-337) mueve el pago; acá solo importa el estado final.
+    await app.db.shipment.update({ where: { id: shipmentId }, data: { status: ShipmentStatus.COMPLETED } });
+
+    const eligibility = (userId: string) =>
+      app.inject({ method: "GET", url: `/shipments/${shipmentId}/ratings/eligibility`, headers: { "x-user-id": userId } });
+
+    const receiver = await eligibility(receiverId);
+    expect(receiver.statusCode).toBe(200);
+    expect(receiver.json()).toEqual({
+      counterparties: [
+        { rateeId: carrierId, rateeRole: "carrier", canRate: false, reason: "dispute_lost", windowEndsAt: null },
+      ],
+    });
+    const carrier = (await eligibility(carrierId)).json() as {
+      counterparties: Array<{ rateeId: string; canRate: boolean; windowEndsAt: string | null }>;
+    };
+    expect(carrier.counterparties.map((c) => [c.rateeId, c.canRate])).toEqual([
+      [senderId, true],
+      [receiverId, true],
+    ]);
+    expect(carrier.counterparties.every((c) => c.windowEndsAt !== null)).toBe(true);
+    expect((await eligibility(randomUUID())).statusCode).toBe(403);
+  });
+
   it("AC5: PATCH edita la fila existente en vez de crear una segunda", async () => {
     const shipmentId = await createDeliveredShipment();
     await app.inject({
@@ -325,6 +368,68 @@ describe("Calificaciones post-entrega — /shipments/:id/ratings (Postgres) — 
     expect(body.items).toHaveLength(1);
     expect(body.items[0]).toMatchObject({ rateeId: receiverId, score: 4, comment: "buena onda" });
     expect(body.nextCursor).toBeNull();
+  });
+
+  it("MOVO-354: las lecturas del perfil traen el rol que tenía quien calificó en ese envío", async () => {
+    const shipmentId = await createDeliveredShipment();
+    await app.inject({
+      method: "POST",
+      url: `/shipments/${shipmentId}/ratings`,
+      headers: { "x-user-id": senderId },
+      payload: { rateeId: receiverId, score: 4 },
+    });
+
+    const recent = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent` });
+    const byRole = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent-by-role?limit=5` });
+
+    // El emisor calificó al receptor: quien califica fue el emisor de ese envío.
+    expect(recent.json().items[0].raterRole).toBe("sender");
+    expect(byRole.json().all[0].raterRole).toBe("sender");
+    expect(byRole.json().asSender[0].raterRole).toBe("sender");
+  });
+
+  it("filtra por el rol del calificado: una reseña como receptor no aparece al pedir las de transportista", async () => {
+    const shipmentId = await createDeliveredShipment();
+    await app.inject({
+      method: "POST",
+      url: `/shipments/${shipmentId}/ratings`,
+      headers: { "x-user-id": senderId },
+      payload: { rateeId: receiverId, score: 4 },
+    });
+
+    const asReceiver = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent?role=receiver` });
+    const asCarrier = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent?role=carrier` });
+    const invalid = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent?role=admin` });
+    const senderSide = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent?role=sender,receiver` });
+    const badList = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent?role=sender,admin` });
+
+    expect(asReceiver.json().items).toHaveLength(1);
+    expect(asReceiver.json().items[0].role).toBe("receiver");
+    expect(asCarrier.json().items).toHaveLength(0);
+    expect(invalid.statusCode).toBe(400);
+    expect(senderSide.json().items).toHaveLength(1);
+    expect(badList.statusCode).toBe(400);
+  });
+
+  it("recent-by-role: devuelve todas y cada pestaña por separado en una sola llamada (receptor cuenta como emisor)", async () => {
+    const shipmentId = await createDeliveredShipment();
+    await app.inject({
+      method: "POST",
+      url: `/shipments/${shipmentId}/ratings`,
+      headers: { "x-user-id": senderId },
+      payload: { rateeId: receiverId, score: 4 },
+    });
+
+    const response = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent-by-role?limit=5` });
+    const invalid = await app.inject({ method: "GET", url: `/internal/users/${receiverId}/ratings/recent-by-role?limit=0` });
+
+    expect(response.statusCode).toBe(200);
+    // La reseña como receptor entra en la pestaña de emisor, no en la de transportista.
+    expect(response.json().all).toHaveLength(1);
+    expect(response.json().all[0].role).toBe("receiver");
+    expect(response.json().asSender).toHaveLength(1);
+    expect(response.json().asCarrier).toHaveLength(0);
+    expect(invalid.statusCode).toBe(400);
   });
 
   it("MOVO-170: pagina con cursor -- segunda página trae el resto, nextCursor null al agotarse", async () => {

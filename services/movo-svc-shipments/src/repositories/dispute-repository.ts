@@ -1,5 +1,12 @@
 import { DisputeReason, DisputeStatus, ShipmentStatus } from "@movo/shared";
-import type { DisputeOutcome, DisputePartyRole, DisputePaymentAction, DisputeStatementKind } from "@movo/shared";
+import type {
+  DisputeOutcome,
+  DisputePartyRole,
+  DisputePaymentAction,
+  DisputeStatementKind,
+  DisputeSummary,
+  ResolvedDisputeSummary,
+} from "@movo/shared";
 import { Prisma, PrismaClient } from "../generated/prisma/client";
 import { escapeLike, normalizedSql, normalizeSearchText, shipmentTextSearchSql } from "./admin-shipment-repository";
 
@@ -94,6 +101,7 @@ export interface DisputeListItem {
     carrierId: string | null;
     receiverId: string;
     pickupCity: string | null;
+    pickupAddress: string;
   };
   names: { sender: string | null; carrier: string | null; receiver: string | null };
   /** Estado del envío cuando se abrió la disputa (`fromStatus` del evento que lo pasó a `disputed`). */
@@ -327,6 +335,57 @@ export function isUniqueViolation(
   );
 }
 
+/**
+ * Resumen (motivo, quién la abrió) de la disputa sin resolver de cada envío de `shipmentIds`, para las pantallas de la
+ * app que muestran "en disputa". `resolving` cuenta como sin resolver: para las partes el envío sigue en disputa.
+ */
+export async function findUnresolvedDisputeSummaries(
+  db: Pick<PrismaClient, "dispute">,
+  shipmentIds: readonly string[],
+): Promise<Map<string, DisputeSummary>> {
+  const summaries = new Map<string, DisputeSummary>();
+  if (shipmentIds.length === 0) return summaries;
+  const rows = await db.dispute.findMany({
+    where: { shipmentId: { in: [...new Set(shipmentIds)] }, status: { not: DisputeStatus.RESOLVED } },
+    orderBy: { openedAt: "desc" },
+    select: { id: true, shipmentId: true, reason: true, openedByRole: true, openedAt: true },
+  });
+  for (const row of rows) {
+    if (summaries.has(row.shipmentId)) continue;
+    summaries.set(row.shipmentId, {
+      id: row.id,
+      reason: row.reason as DisputeReason,
+      openedByRole: row.openedByRole as DisputePartyRole | null,
+      openedAt: row.openedAt.toISOString(),
+    });
+  }
+  return summaries;
+}
+
+/**
+ * MOVO-363: resumen de las disputas ya resueltas de un envío, de la más vieja a la más nueva. Es lo que le permite a la
+ * app decir a favor de quién se resolvió y quién la abrió sin leerlo del texto del motivo de un evento. Sin montos ni
+ * razonamiento del admin (DD-056).
+ */
+export async function findResolvedDisputeSummaries(
+  db: Pick<PrismaClient, "dispute">,
+  shipmentId: string,
+): Promise<ResolvedDisputeSummary[]> {
+  const rows = await db.dispute.findMany({
+    where: { shipmentId, status: DisputeStatus.RESOLVED, outcome: { not: null }, resolvedAt: { not: null } },
+    orderBy: { openedAt: "asc" },
+    select: { id: true, reason: true, openedByRole: true, openedAt: true, outcome: true, resolvedAt: true },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    reason: row.reason as DisputeReason,
+    openedByRole: row.openedByRole as DisputePartyRole | null,
+    openedAt: row.openedAt.toISOString(),
+    outcome: row.outcome as DisputeOutcome,
+    resolvedAt: (row.resolvedAt as Date).toISOString(),
+  }));
+}
+
 export function createDisputeRepository(db: PrismaClient): DisputeRepository {
   /** `fromStatus` del evento más reciente que pasó el envío a `disputed`. */
   async function statusAtOpenOf(shipmentIds: string[]): Promise<Map<string, ShipmentStatus>> {
@@ -369,6 +428,7 @@ export function createDisputeRepository(db: PrismaClient): DisputeRepository {
             carrierId: shipment.carrierId,
             receiverId: shipment.receiverId,
             pickupCity: shipment.pickupCity,
+            pickupAddress: shipment.pickupAddress,
           },
           names: {
             sender: nameOf.get(shipment.senderId) ?? null,

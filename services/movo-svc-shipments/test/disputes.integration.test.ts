@@ -11,7 +11,7 @@ import {
   vi,
 } from "vitest";
 import { FastifyInstance } from "fastify";
-import { DisputeReason, ShipmentStatus } from "@movo/shared";
+import { DisputeReason, ShipmentStatus, TripStatus } from "@movo/shared";
 import { buildApp } from "../src/app";
 import {
   createShipmentRepository,
@@ -27,6 +27,7 @@ import { createFakeUsersClient } from "./fake-users-client";
 import { createFakePaymentsClient } from "./fake-payments-client";
 import { createFakePricingClient } from "./fake-pricing-client";
 import { createFakePricingLogisticsClient } from "./fake-pricing-logistics-client";
+import { attachAcceptedPackage } from "./trip-package-fixture";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PICKUP_DATE = new Date("2026-08-20T00:00:00.000Z");
@@ -572,6 +573,136 @@ describe("disputas (Postgres, MOVO-334)", () => {
       const closed = await addStatement(dispute.id, carrierId);
       expect(closed.statusCode).toBe(409);
       expect(closed.json().error.code).toBe("DISPUTE_NOT_OPEN");
+    });
+  });
+
+  describe("viaje del transportista", () => {
+    async function activeTrip(carrierId: string) {
+      return app.db.trip.create({
+        data: {
+          carrierId,
+          originAddress: "Av. Colón 1234, Córdoba",
+          originLat: -31.4201,
+          originLng: -64.1888,
+          destinationAddress: "Bv. San Juan 500, Córdoba",
+          destinationLat: -31.4135,
+          destinationLng: -64.1811,
+          departureAt: new Date(),
+          vehicleType: "auto",
+          status: TripStatus.ACTIVE,
+        },
+      });
+    }
+
+    const disputeOf = (shipmentId: string) =>
+      shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, "reclamo", {
+        dispute: { openedBy: null, openedByRole: null, reason: DisputeReason.DAMAGED, description: "Llegó roto" },
+      });
+
+    it("si era su último paquete abierto, la disputa completa el viaje en el acto (sin esperar al barrido)", async () => {
+      const trip = await activeTrip(randomUUID());
+      await attachAcceptedPackage(app.db, trip, ShipmentStatus.DELIVERED);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+
+      await disputeOf(shipmentId);
+
+      expect((await app.db.trip.findUniqueOrThrow({ where: { id: trip.id } })).status).toBe(TripStatus.COMPLETED);
+    });
+
+    it("el detalle del viaje, el del envío y Mis ofertas dicen por qué está en disputa y quién la abrió", async () => {
+      const carrierId = randomUUID();
+      const trip = await activeTrip(carrierId);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+      await shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, "reclamo", {
+        dispute: { openedBy: randomUUID(), openedByRole: "sender", reason: DisputeReason.DAMAGED, description: "Llegó roto" },
+      });
+      const headers = { "x-user-id": carrierId, "x-user-roles": "carrier" };
+      const expected = { reason: DisputeReason.DAMAGED, openedByRole: "sender", id: expect.any(String), openedAt: expect.any(String) };
+
+      const tripDetail = await app.inject({ method: "GET", url: `/trips/${trip.id}`, headers });
+      expect(tripDetail.statusCode).toBe(200);
+      expect(tripDetail.json().packages[0].dispute).toMatchObject(expected);
+
+      const shipmentDetail = await app.inject({ method: "GET", url: `/shipments/${shipmentId}`, headers });
+      expect(shipmentDetail.statusCode).toBe(200);
+      expect(shipmentDetail.json().dispute).toMatchObject(expected);
+
+      const offers = await app.inject({ method: "GET", url: "/offers/mine", headers });
+      expect(offers.statusCode).toBe(200);
+      expect(offers.json().items[0].shipment.dispute).toMatchObject(expected);
+    });
+
+    it("el detalle del envío trae las disputas resueltas aparte de `dispute`, sin montos (MOVO-363)", async () => {
+      const carrierId = randomUUID();
+      const trip = await activeTrip(carrierId);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+      await shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, "reclamo", {
+        dispute: { openedBy: null, openedByRole: null, reason: DisputeReason.PICKUP_NO_SHOW, description: "No se retiró" },
+      });
+      const headers = { "x-user-id": carrierId, "x-user-roles": "carrier" };
+
+      // Sin resolver: `dispute` la trae y `resolvedDisputes` queda vacío.
+      const open = (await app.inject({ method: "GET", url: `/shipments/${shipmentId}`, headers })).json();
+      expect(open.dispute).toMatchObject({ reason: DisputeReason.PICKUP_NO_SHOW });
+      expect(open.resolvedDisputes).toEqual([]);
+
+      const resolvedAt = new Date("2026-11-18T15:00:00.000Z");
+      await app.db.dispute.updateMany({
+        where: { shipmentId },
+        data: {
+          status: "resolved",
+          outcome: "carrier",
+          resolvedAt,
+          carrierAmountArs: 1000,
+          senderAmountArs: 0,
+          reasoning: "razonamiento interno del admin",
+        },
+      });
+      await app.db.shipment.update({ where: { id: shipmentId }, data: { status: ShipmentStatus.COMPLETED } });
+
+      const resolved = (await app.inject({ method: "GET", url: `/shipments/${shipmentId}`, headers })).json();
+      expect(resolved.dispute).toBeNull();
+      expect(resolved.resolvedDisputes).toEqual([
+        {
+          id: expect.any(String),
+          reason: DisputeReason.PICKUP_NO_SHOW,
+          openedByRole: null,
+          openedAt: expect.any(String),
+          outcome: "carrier",
+          resolvedAt: resolvedAt.toISOString(),
+        },
+      ]);
+      // DD-056: ni montos ni el razonamiento del admin.
+      expect(JSON.stringify(resolved.resolvedDisputes)).not.toMatch(/Amount|reasoning|razonamiento/);
+    });
+
+    it("quien no es parte del envío no recibe las disputas resueltas (MOVO-363)", async () => {
+      const carrierId = randomUUID();
+      const trip = await activeTrip(carrierId);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+      await shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, "reclamo", {
+        dispute: { openedBy: null, openedByRole: null, reason: DisputeReason.DAMAGED, description: "Llegó roto" },
+      });
+      await app.db.dispute.updateMany({ where: { shipmentId }, data: { status: "resolved", outcome: "sender", resolvedAt: new Date() } });
+      await app.db.shipment.update({ where: { id: shipmentId }, data: { status: ShipmentStatus.CANCELLED } });
+
+      const response = await app.inject({
+        method: "GET",
+        url: `/shipments/${shipmentId}`,
+        headers: { "x-user-id": randomUUID(), "x-user-roles": "carrier" },
+      });
+      if (response.statusCode === 200) expect(response.json().resolvedDisputes).toEqual([]);
+      else expect([403, 404]).toContain(response.statusCode);
+    });
+
+    it("con otro paquete todavía en viaje, el viaje sigue en curso", async () => {
+      const trip = await activeTrip(randomUUID());
+      await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+
+      await disputeOf(shipmentId);
+
+      expect((await app.db.trip.findUniqueOrThrow({ where: { id: trip.id } })).status).toBe(TripStatus.ACTIVE);
     });
   });
 

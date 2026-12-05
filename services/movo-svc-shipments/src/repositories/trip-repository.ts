@@ -12,8 +12,9 @@ import {
   toRecurrenceUntilColumn,
 } from "../models/trip";
 import { distanceToSegmentKm } from "../domain/geo";
-import { tripDepartureFitsPickupWindow } from "../domain/trip-compatibility";
+import { tripDepartureOnPickupDay } from "../domain/trip-compatibility";
 import { TRIP_EXECUTABLE_SHIPMENT_STATUSES } from "../domain/shipment-state-machine";
+import { findUnresolvedDisputeSummaries } from "./dispute-repository";
 
 /**
  * MOVO-138: prefiltro SQL de `countAvailableCarriersNear` -- un viaje solo puede pasar a
@@ -54,6 +55,36 @@ export const ACCEPTED_OFFER_FILTER = {
 } as const;
 
 /**
+ * Viaje `active` que ya no tiene ningún paquete vivo (`ACCEPTED_OFFER_FILTER`): pasa a
+ * `expired` (DD-029/DD-032). Lo usan el barrido (`expireActiveWithoutPackages`) y la
+ * transición de un envío que suelta su viaje (cancelación o baja del transportista), para
+ * que el viaje no quede "en curso" con 0 paquetes hasta la próxima corrida.
+ */
+const ACTIVE_WITHOUT_PACKAGES_WHERE = {
+  status: TripStatus.ACTIVE,
+  offers: { none: ACCEPTED_OFFER_FILTER },
+} satisfies Prisma.TripWhereInput;
+
+/**
+ * Expira, de `tripIds`, los que quedaron `active` sin paquetes vivos. Pensada para correr
+ * dentro de la transacción que cerró la última oferta del viaje. Devuelve los ids expirados.
+ */
+export async function expireEmptyActiveTrips(
+  tx: Prisma.TransactionClient,
+  tripIds: readonly string[],
+): Promise<string[]> {
+  const expired: string[] = [];
+  for (const id of new Set(tripIds)) {
+    const result = await tx.trip.updateMany({
+      where: { ...ACTIVE_WITHOUT_PACKAGES_WHERE, id },
+      data: { status: TripStatus.EXPIRED },
+    });
+    if (result.count > 0) expired.push(id);
+  }
+  return expired;
+}
+
+/**
  * MOVO-277: subconjunto de `ACCEPTED_OFFER_FILTER` cuyo envío el viaje puede ejecutar
  * (`TRIP_EXECUTABLE_SHIPMENT_STATUSES`, fuente única en `shipment-state-machine.ts`).
  * Es el que habilita `start()` y el que alimenta `executablePackagesCount`.
@@ -80,6 +111,49 @@ const TRIP_FINISHED_SHIPMENT_STATUSES: ShipmentStatus[] = [
   ShipmentStatus.CANCELLED,
   ShipmentStatus.DISPUTED,
 ];
+
+/**
+ * Oferta `accepted` cuyo envío todavía no terminó (`TRIP_FINISHED_SHIPMENT_STATUSES`): un paquete que el
+ * viaje sigue debiendo. Es lo que deja a un viaje `declared` con la salida pasada fuera de los barridos
+ * (`cancelOverdueDeclared` y `completeFinishedDeclared`), y por eso lo que permite que `acceptOffer` le sume
+ * un paquete sin cruzarse con ellos.
+ */
+export const PENDING_PACKAGE_OFFER_FILTER = {
+  status: "accepted",
+  shipment: { status: { notIn: TRIP_FINISHED_SHIPMENT_STATUSES } },
+} satisfies Prisma.OfferWhereInput;
+
+/** Viaje `active` con al menos un paquete y todos terminados (`TRIP_FINISHED_SHIPMENT_STATUSES`): pasa a `completed`. */
+const ACTIVE_FINISHED_WHERE = {
+  status: TripStatus.ACTIVE,
+  offers: {
+    some: ACCEPTED_OFFER_FILTER,
+    none: {
+      status: "accepted" as const,
+      shipment: { status: { notIn: TRIP_FINISHED_SHIPMENT_STATUSES } },
+    },
+  },
+} satisfies Prisma.TripWhereInput;
+
+/**
+ * Completa, de `tripIds`, los `active` cuyos paquetes ya terminaron. Corre dentro de la
+ * transacción que llevó un envío a `disputed`/`completed`: sin esto el viaje seguía "en curso"
+ * en la app hasta la próxima corrida del barrido (`completeFinishedActive`, que queda como red).
+ */
+export async function completeFinishedActiveTrips(
+  tx: Prisma.TransactionClient,
+  tripIds: readonly string[],
+): Promise<string[]> {
+  const completed: string[] = [];
+  for (const id of new Set(tripIds)) {
+    const result = await tx.trip.updateMany({
+      where: { ...ACTIVE_FINISHED_WHERE, id },
+      data: { status: TripStatus.COMPLETED },
+    });
+    if (result.count > 0) completed.push(id);
+  }
+  return completed;
+}
 
 /**
  * MOVO-260: transiciona un viaje `declared` a un estado de baja (`cancelled`/`expired`)
@@ -321,6 +395,7 @@ export interface TripRepository {
    * los ids efectivamente cerrados.
    */
   completeFinishedActive(limit: number): Promise<string[]>;
+  completeFinishedDeclared(now: Date, limit: number): Promise<string[]>;
   /**
    * MOVO-258 (D5): pasa a `expired` (baja automática, DD-029) hasta `limit` viajes `active` que se quedaron sin ningún paquete
    * aceptado vivo (todos sus envíos se cancelaron después de iniciarlo). `start()` exige al
@@ -378,7 +453,7 @@ export interface MatchShipmentParams {
   excludeCarrierIds: string[];
   radiusKm: number;
   /** MOVO-314: ventana de retiro del envío; sin ella no se filtra por fecha. Misma regla
-   * que el feed del viaje (`tripDepartureFitsPickupWindow`). */
+   * que el feed del viaje (`tripDepartureOnPickupDay`). */
   pickupWindow?: { start: Date; end: Date };
 }
 
@@ -416,6 +491,10 @@ export function createTripRepository(db: PrismaClient): TripRepository {
       }
 
       const offers = row.offers;
+      const disputes = await findUnresolvedDisputeSummaries(
+        db,
+        offers.filter((offer) => offer.shipment.status === ShipmentStatus.DISPUTED).map((offer) => offer.shipmentId),
+      );
       const packages = offers.map((offer) => {
         const sh = offer.shipment;
         const pickupDateStr = offer.offeredDate.toISOString().slice(0, 10);
@@ -428,6 +507,7 @@ export function createTripRepository(db: PrismaClient): TripRepository {
         return {
           shipmentId: sh.id,
           status: sh.status as ShipmentStatus,
+          dispute: disputes.get(sh.id) ?? null,
           packageType: sh.packageType,
           weightKg: sh.weightKg.toNumber(),
           pickupAddress: sh.pickupAddress,
@@ -459,6 +539,7 @@ export function createTripRepository(db: PrismaClient): TripRepository {
         hasAcceptedPackages: offers.length > 0,
         acceptedPackagesCount: offers.length,
         executablePackagesCount: packages.filter((p) => TRIP_EXECUTABLE_SHIPMENT_STATUSES.includes(p.status)).length,
+        disputedPackagesCount: packages.filter((p) => p.status === ShipmentStatus.DISPUTED).length,
         packages,
       };
     },
@@ -516,14 +597,22 @@ export function createTripRepository(db: PrismaClient): TripRepository {
 
       // MOVO-277: `_count` no admite dos filtros distintos sobre la misma relación, así
       // que el conteo ejecutable sale de una consulta aparte sobre los viajes de la página.
+      // Los de disputa salen de la misma consulta: el historial no cuenta un paquete en disputa como "llevado".
       const executableByTripId = new Map<string, number>();
+      const disputedByTripId = new Map<string, number>();
       if (rows.length > 0) {
-        const executableOffers = await db.offer.findMany({
-          where: { tripId: { in: rows.map((row) => row.id) }, ...EXECUTABLE_OFFER_FILTER },
-          select: { tripId: true },
+        const countedOffers = await db.offer.findMany({
+          where: {
+            tripId: { in: rows.map((row) => row.id) },
+            status: "accepted",
+            shipment: { status: { in: [...TRIP_EXECUTABLE_SHIPMENT_STATUSES, ShipmentStatus.DISPUTED] } },
+          },
+          select: { tripId: true, shipment: { select: { status: true } } },
         });
-        for (const { tripId } of executableOffers) {
-          if (tripId) executableByTripId.set(tripId, (executableByTripId.get(tripId) ?? 0) + 1);
+        for (const { tripId, shipment } of countedOffers) {
+          if (!tripId) continue;
+          const counts = shipment.status === ShipmentStatus.DISPUTED ? disputedByTripId : executableByTripId;
+          counts.set(tripId, (counts.get(tripId) ?? 0) + 1);
         }
       }
 
@@ -532,6 +621,7 @@ export function createTripRepository(db: PrismaClient): TripRepository {
         hasAcceptedPackages: row._count.offers > 0,
         acceptedPackagesCount: row._count.offers,
         executablePackagesCount: executableByTripId.get(row.id) ?? 0,
+        disputedPackagesCount: disputedByTripId.get(row.id) ?? 0,
       }));
 
       return { items, total };
@@ -637,7 +727,7 @@ export function createTripRepository(db: PrismaClient): TripRepository {
         .filter((trip) => {
           if (
             params.pickupWindow &&
-            !tripDepartureFitsPickupWindow(trip.departureAt, params.pickupWindow.start, params.pickupWindow.end)
+            !tripDepartureOnPickupDay(trip.departureAt, params.pickupWindow.start)
           ) {
             return false;
           }
@@ -901,18 +991,7 @@ export function createTripRepository(db: PrismaClient): TripRepository {
     },
 
     async completeFinishedActive(limit: number): Promise<string[]> {
-      const where = {
-        status: TripStatus.ACTIVE,
-        offers: {
-          some: ACCEPTED_OFFER_FILTER,
-          none: {
-            status: "accepted" as const,
-            shipment: {
-              status: { notIn: TRIP_FINISHED_SHIPMENT_STATUSES },
-            },
-          },
-        },
-      };
+      const where = ACTIVE_FINISHED_WHERE;
 
       const candidates = await db.trip.findMany({
         where,
@@ -935,8 +1014,27 @@ export function createTripRepository(db: PrismaClient): TripRepository {
       return completed;
     },
 
-    async expireActiveWithoutPackages(limit: number): Promise<string[]> {
-      const where = { status: TripStatus.ACTIVE, offers: { none: ACCEPTED_OFFER_FILTER } };
+    /**
+     * Viaje `declared` con la salida vencida cuyos paquetes aceptados ya terminaron sin que el
+     * viaje se iniciara (p. ej. un envío llevado a `completed` desde el panel, DD-055). Ningún
+     * otro paso lo cerraba: `cancelOverdueDeclared` lo saltea porque tiene un paquete aceptado
+     * no cancelado, y `completeFinishedActive` solo mira `active`. Quedaba `declared` para
+     * siempre, y la app lo seguía mostrando como pendiente. Pasa a `completed`: al menos uno
+     * de sus paquetes no está cancelado (`some: ACCEPTED_OFFER_FILTER`), así que se hizo.
+     */
+    async completeFinishedDeclared(now: Date, limit: number): Promise<string[]> {
+      const where = {
+        status: TripStatus.DECLARED,
+        departureAt: { lt: now },
+        offers: {
+          some: ACCEPTED_OFFER_FILTER,
+          none: {
+            status: "accepted" as const,
+            shipment: { status: { notIn: TRIP_FINISHED_SHIPMENT_STATUSES } },
+          },
+        },
+      };
+
       const candidates = await db.trip.findMany({
         where,
         select: { id: true },
@@ -944,12 +1042,25 @@ export function createTripRepository(db: PrismaClient): TripRepository {
         take: limit,
       });
 
-      const expired: string[] = [];
+      const completed: string[] = [];
       for (const { id } of candidates) {
-        const result = await db.trip.updateMany({ where: { ...where, id }, data: { status: TripStatus.EXPIRED } });
-        if (result.count > 0) expired.push(id);
+        const applied = await retireDeclaredTrip(db, { ...where, id }, { status: TripStatus.COMPLETED });
+        if (applied) completed.push(id);
       }
-      return expired;
+      return completed;
+    },
+
+    async expireActiveWithoutPackages(limit: number): Promise<string[]> {
+      const candidates = await db.trip.findMany({
+        where: ACTIVE_WITHOUT_PACKAGES_WHERE,
+        select: { id: true },
+        orderBy: { departureAt: "asc" },
+        take: limit,
+      });
+      return expireEmptyActiveTrips(
+        db,
+        candidates.map(({ id }) => id),
+      );
     },
 
     async findDeclaredForDepartureReminder(params: DepartureReminderParams): Promise<DepartureReminderTrip[]> {

@@ -1,7 +1,7 @@
 // Autocontenido a propósito (no importa de otros *.schema.ts) -- mismo criterio que el
 // resto del repo (ver shipments.schema.ts). Sí importa de @movo/shared (no es un
 // *.schema.ts), fuente única de qué campos de categoría existen (MOVO-173).
-import { CARRIER_RATING_CATEGORIES } from "@movo/shared";
+import { CARRIER_RATING_CATEGORIES, RATING_BLOCK_REASONS } from "@movo/shared";
 
 const RATING_ROLE_VALUES = ["sender", "carrier", "receiver"];
 
@@ -43,6 +43,13 @@ const ratingResponse = {
     ...categoryScoreOutputProperties,
     createdAt: { type: "string", format: "date-time" },
   },
+};
+
+// Lectura interna del perfil: suma el rol de quien calificó en ese envío (`null` si el envío ya no lo ubica).
+const recentRatingResponse = {
+  ...ratingResponse,
+  required: [...ratingResponse.required, "raterRole"],
+  properties: { ...ratingResponse.properties, raterRole: { type: ["string", "null"], enum: [...RATING_ROLE_VALUES, null] } },
 };
 
 // MOVO-170: subconjunto de estadísticas de uso calculable con datos ya persistidos,
@@ -169,6 +176,9 @@ export const ratingsSchemas = {
       limit: { type: "integer", minimum: 1, maximum: MAX_RECENT_RATINGS_LIMIT, default: DEFAULT_RECENT_RATINGS_LIMIT },
       // MOVO-170: cursor opaco (base64 de `createdAt|id`) para "ver todas las calificaciones".
       cursor: { type: "string" },
+      // Roles del calificado, separados por comas (`sender,receiver`): sin él, todas. La pestaña "Como emisor" del
+      // perfil pide las de emisor y receptor (feedback de TestFlight, build 17).
+      role: { type: "string", pattern: `^(${RATING_ROLE_VALUES.join("|")})(,(${RATING_ROLE_VALUES.join("|")}))*$` },
     },
   },
 
@@ -179,12 +189,52 @@ export const ratingsSchemas = {
     items: ratingResponse,
   },
 
+  // `ShipmentRatingEligibility` de @movo/shared: una entrada por contraparte.
+  ratingEligibilityResponse: {
+    type: "object",
+    required: ["counterparties"],
+    properties: {
+      counterparties: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["rateeId", "rateeRole", "canRate", "reason", "windowEndsAt"],
+          properties: {
+            rateeId: { type: "string", format: "uuid" },
+            rateeRole: { type: "string", enum: RATING_ROLE_VALUES },
+            canRate: { type: "boolean" },
+            reason: { type: ["string", "null"], enum: [...RATING_BLOCK_REASONS, null] },
+            windowEndsAt: { type: ["string", "null"], format: "date-time" },
+          },
+        },
+      },
+    },
+  },
+
+  // Perfil público: las últimas de cada pestaña en una sola llamada (review de la PR #332).
+  recentRatingsByRoleQuery: {
+    type: "object",
+    properties: {
+      limit: { type: "integer", minimum: 1, maximum: MAX_RECENT_RATINGS_LIMIT, default: DEFAULT_RECENT_RATINGS_LIMIT },
+    },
+  },
+
+  recentRatingsByRoleResponse: {
+    type: "object",
+    required: ["all", "asSender", "asCarrier"],
+    properties: {
+      all: { type: "array", items: recentRatingResponse },
+      asSender: { type: "array", items: recentRatingResponse },
+      asCarrier: { type: "array", items: recentRatingResponse },
+    },
+  },
+
   // MOVO-170
   recentRatingsPageResponse: {
     type: "object",
     required: ["items", "nextCursor"],
     properties: {
-      items: { type: "array", items: ratingResponse },
+      items: { type: "array", items: recentRatingResponse },
       nextCursor: { type: ["string", "null"] },
     },
   },

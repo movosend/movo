@@ -103,6 +103,11 @@ export interface ActiveShipmentSummary {
   isToday: boolean;
   pickupWindowExpired: boolean;
   tripId: string | null;
+  /**
+   * El viaje del transportista ya está en curso (`active`). En `assigned`, el transportista ya salió a retirar: el emisor
+   * y el receptor ya no ven "todavía no salió". Opcional para no romper literales armados a mano ni un backend anterior.
+   */
+  tripStarted?: boolean;
   /** MOVO-278 (DD-045): ISO del instante en que el envío `in_transit` se marcó como
    * demorado (MOVO-258 D4); `null` si no está marcado. La app lo muestra como "Demorado". */
   transitAnomalyFlaggedAt: string | null;
@@ -119,6 +124,38 @@ export interface ActiveShipmentSummary {
  * unificar hasta ahora porque ningún wire contract cruzaba el barrel compartido.
  */
 export type RatingRole = "sender" | "carrier" | "receiver";
+
+/**
+ * Por qué el usuario no puede calificar a una contraparte (`GET /shipments/:id/ratings/eligibility`). Mismas reglas
+ * que el alta y la edición: el cliente no las recalcula, así no ofrece una acción que el backend va a rechazar.
+ * - `dispute_active`: el envío está en disputa.
+ * - `dispute_lost`: hubo una disputa resuelta y quien pregunta no la ganó (el receptor nunca la gana).
+ * - `window_expired`: venció el plazo de 72 h.
+ * - `not_delivered`: el envío no se entregó (y no es un caso que habilite calificar).
+ *
+ * Const y no solo tipo: el schema de la respuesta deriva su `enum` de acá.
+ */
+export const RATING_BLOCK_REASONS = ["dispute_active", "dispute_lost", "window_expired", "not_delivered"] as const;
+export type RatingBlockReason = (typeof RATING_BLOCK_REASONS)[number];
+
+/** Elegibilidad para calificar a UNA contraparte: la regla puede distinguir al calificado (no-retiro, DD-063). */
+export interface RatingEligibility {
+  rateeId: string;
+  rateeRole: RatingRole;
+  canRate: boolean;
+  /** `null` cuando `canRate` es `true`. */
+  reason: RatingBlockReason | null;
+  /**
+   * ISO del cierre de la ventana de 72 h si `canRate` (desde la entrega, la resolución de la disputa o la
+   * cancelación, según el caso); `null` si no se puede calificar. El cliente lo muestra y vuelve a consultar ahí.
+   */
+  windowEndsAt: string | null;
+}
+
+/** Respuesta de `GET /shipments/:id/ratings/eligibility`: una entrada por contraparte que el caller califica. */
+export interface ShipmentRatingEligibility {
+  counterparties: RatingEligibility[];
+}
 
 /**
  * Wire contract de `GET /shipments/pending-ratings` (`movo-svc-shipments`, MOVO-222):

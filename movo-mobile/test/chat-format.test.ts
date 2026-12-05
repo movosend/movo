@@ -1,11 +1,16 @@
 import type { ChatMessage } from "@movo/shared/dist/types/chat";
+import type { ResolvedDisputeSummary } from "@movo/shared/dist/types/dispute";
 import { ShipmentStatus } from "@movo/shared/dist/types/shipment";
+import { resolvedDisputeByEvent } from "../src/lib/dispute-format";
 import type { ShipmentEvent } from "../src/api/shipments-client";
 import {
+  chatEventExplanation,
+  chatEventGroupPositions,
   chatAuthorLabel,
   buildChatTimeline,
   chatAvailability,
   chatEventCard,
+  chatEventCards,
   chatTransferCard,
   eventsSinceCurrentAssignment,
   transfersSinceCurrentAssignment,
@@ -73,9 +78,14 @@ describe("formateo de textos del chat", () => {
   });
 
   it("copy de solo lectura según el motivo", () => {
-    expect(chatReadOnlyCopy({ archived: false, status: ShipmentStatus.DELIVERED, isFormerReceiver: false })).toMatch(
+    expect(chatReadOnlyCopy({ archived: false, status: ShipmentStatus.DELIVERED, isFormerReceiver: false, willArchive: true })).toMatch(
       /se archiva en 24 h/
     );
+    // MOVO-363: un envío que nunca se entregó (no-retiro resuelto) no promete el archivo.
+    expect(chatReadOnlyCopy({ archived: false, status: ShipmentStatus.COMPLETED, isFormerReceiver: false, willArchive: false })).toBe(
+      "El envío finalizó. El chat queda en solo lectura."
+    );
+    expect(chatReadOnlyCopy({ archived: false, status: ShipmentStatus.COMPLETED, isFormerReceiver: false })).not.toMatch(/24 h/);
     expect(chatReadOnlyCopy({ archived: true, status: ShipmentStatus.DELIVERED, isFormerReceiver: false })).toMatch(/archivado/);
     expect(chatReadOnlyCopy({ archived: false, status: ShipmentStatus.DISPUTED, isFormerReceiver: false })).toMatch(/disputa/);
     expect(chatReadOnlyCopy({ archived: false, status: ShipmentStatus.IN_TRANSIT, isFormerReceiver: true })).toMatch(/recepción/);
@@ -109,15 +119,55 @@ describe("eventos de la asignación vigente", () => {
   });
 });
 
+describe("chatEventExplanation", () => {
+  it("explica cada estado; la disputa suma quién y por qué, la cancelación su motivo", () => {
+    expect(chatEventExplanation({ status: ShipmentStatus.IN_TRANSIT })[0]).toMatch(/está en camino/);
+    expect(chatEventExplanation({ status: ShipmentStatus.DISPUTED, detail: "La abrió el emisor por otro motivo." })).toEqual([
+      "La abrió el emisor por otro motivo.",
+      expect.stringMatching(/les va a avisar cuando se resuelva/),
+    ]);
+    expect(chatEventExplanation({ status: ShipmentStatus.CANCELLED, reason: "El receptor no confirmó dentro del plazo" })).toEqual([
+      "El envío se canceló y ya no se va a realizar.",
+      "Motivo: El receptor no confirmó dentro del plazo",
+    ]);
+    expect(chatEventExplanation({ status: undefined })[0]).toMatch(/La recepción pasó a otra persona/);
+  });
+});
+
+describe("chatEventGroupPositions", () => {
+  it("une las tarjetas seguidas; un mensaje o un cambio de día corta la seguidilla", () => {
+    // Del más nuevo al más viejo, como `buildTimeline`.
+    const items = [
+      { kind: "event", key: "e4" },
+      { kind: "message", key: "m1" },
+      { kind: "event", key: "e3" },
+      { kind: "event", key: "e2" },
+      { kind: "event", key: "e1" },
+      { kind: "day", key: "d1" },
+      { kind: "event", key: "e0" },
+    ];
+    const positions = chatEventGroupPositions(items);
+    expect(positions.get("e1")).toBe("first");
+    expect(positions.get("e2")).toBe("middle");
+    expect(positions.get("e3")).toBe("last");
+    expect(positions.get("e4")).toBe("single");
+    expect(positions.get("e0")).toBe("single");
+    expect(positions.has("m1")).toBe(false);
+  });
+});
+
 describe("chatEventCard", () => {
   const at = new Date(2026, 9, 14, 10, 0);
   const viewer = (role: "sender" | "carrier" | "receiver") => ({ role, carrierFirstName: "Diego", receiverFirstName: "Luis" });
 
   it("usa los textos del prototipo según quién mira", () => {
     const accepted = event(ShipmentStatus.ASSIGNMENT_PENDING, at);
-    expect(chatEventCard(accepted, viewer("carrier"))?.text).toBe("Aceptaste el envío");
-    expect(chatEventCard(accepted, viewer("sender"))?.text).toBe("Diego aceptó el envío");
-    expect(chatEventCard(event(ShipmentStatus.ASSIGNED_UNFUNDED, at), viewer("receiver"))?.text).toBe("Diego aceptó el envío");
+    // Quien acepta es el emisor: la oferta del transportista.
+    expect(chatEventCard(accepted, { ...viewer("carrier"), senderFirstName: "Juan" })?.text).toBe("Juan aceptó tu oferta");
+    expect(chatEventCard(accepted, viewer("sender"))?.text).toBe("Aceptaste la oferta de Diego");
+    expect(chatEventCard(event(ShipmentStatus.ASSIGNED_UNFUNDED, at), { ...viewer("receiver"), senderFirstName: "Juan" })?.text).toBe(
+      "Juan aceptó la oferta de Diego",
+    );
 
     const pickup = event(ShipmentStatus.IN_TRANSIT, at);
     expect(chatEventCard(pickup, viewer("carrier"))).toMatchObject({ text: "Escaneaste el QR de retiro", live: true });
@@ -129,11 +179,133 @@ describe("chatEventCard", () => {
     expect(chatEventCard(delivered, viewer("carrier"))?.text).toBe("Luis confirmó la entrega con QR");
   });
 
+  it("en efectivo (published -> assigned) también es la aceptación: tarjeta y corte de la asignación", () => {
+    const cash = event(ShipmentStatus.ASSIGNED, at, "cash-accept", ShipmentStatus.PUBLISHED);
+    expect(chatEventCard(cash, { ...viewer("carrier"), senderFirstName: "Juan" })).toMatchObject({
+      text: "Juan aceptó tu oferta",
+      offerAccepted: true,
+    });
+    expect(chatEventExplanation({ status: ShipmentStatus.ASSIGNED, offerAccepted: true })[0]).toMatch(/efectivo/);
+    const events = [
+      event(ShipmentStatus.ASSIGNMENT_PENDING, new Date(2026, 9, 13), "old-accept"),
+      event(ShipmentStatus.PUBLISHED, new Date(2026, 9, 13, 12), "republished", ShipmentStatus.ASSIGNMENT_PENDING),
+      cash,
+    ];
+    expect(eventsSinceCurrentAssignment(events).map((e) => e.id)).toEqual(["cash-accept"]);
+  });
+
+  it("lleva el estado (ícono y color de la línea de tiempo) y la disputa dice quién la abrió y por qué", () => {
+    const disputed = event(ShipmentStatus.DISPUTED, at);
+    const withDispute = { ...viewer("carrier"), dispute: { reason: "damaged" as never, openedByRole: "sender" as const } };
+    expect(chatEventCard(disputed, withDispute)).toMatchObject({
+      status: ShipmentStatus.DISPUTED,
+      text: "Disputa abierta",
+      detail: "La abrió el emisor porque el paquete llegó dañado.",
+    });
+    expect(chatEventCard(disputed, viewer("carrier"))?.detail).toBeNull();
+  });
+
   it("sin nombres usa un texto neutro y cubre disputa y cancelación", () => {
     const neutral = { role: "sender" as const, carrierFirstName: null, receiverFirstName: null };
-    expect(chatEventCard(event(ShipmentStatus.ASSIGNMENT_PENDING, at), neutral)?.text).toBe("El transportista aceptó el envío");
+    expect(chatEventCard(event(ShipmentStatus.ASSIGNMENT_PENDING, at), neutral)?.text).toBe("Aceptaste la oferta del transportista");
+    expect(chatEventCard(event(ShipmentStatus.ASSIGNMENT_PENDING, at), { ...neutral, role: "carrier" })?.text).toBe("El emisor aceptó tu oferta");
     expect(chatEventCard(event(ShipmentStatus.DISPUTED, at), neutral)?.text).toBe("Disputa abierta");
     expect(chatEventCard(event(ShipmentStatus.CANCELLED, at), neutral)?.text).toBe("Envío cancelado");
+  });
+
+  describe("resolución de la disputa (DD-056, MOVO-363)", () => {
+    const resolution = (to: ShipmentStatus, id: string) => ({
+      // El texto del motivo ya no se lee: uno viejo o cualquiera no cambia el resultado.
+      ...event(to, at, id, ShipmentStatus.DISPUTED),
+      reason: "texto que la app no lee",
+    });
+    const toCarrier = resolution(ShipmentStatus.COMPLETED, "resolved-completed");
+    const toSender = resolution(ShipmentStatus.CANCELLED, "resolved-cancelled");
+    const resolved = (outcome: ResolvedDisputeSummary["outcome"], over: Partial<ResolvedDisputeSummary> = {}): ResolvedDisputeSummary => ({
+      id: "d1",
+      reason: "damaged" as never,
+      openedByRole: "sender",
+      openedAt: "2026-10-12T12:00:00.000Z",
+      outcome,
+      resolvedAt: "2026-10-12T13:00:00.000Z",
+      ...over,
+    });
+    const withResolved = (role: Parameters<typeof viewer>[0], events: ShipmentEvent[], disputes: ResolvedDisputeSummary[]) => ({
+      ...viewer(role),
+      resolvedDisputeByEvent: resolvedDisputeByEvent(events, disputes),
+    });
+
+    it("disputed → completed tiene tarjeta, con el resultado de la API visto por quien mira", () => {
+      const events = [toCarrier];
+      expect(chatEventCard(toCarrier, withResolved("carrier", events, [resolved("carrier")]))).toMatchObject({
+        text: "Disputa resuelta",
+        status: ShipmentStatus.COMPLETED,
+        detail: "Se resolvió a tu favor.",
+        disputeResolution: true,
+        reason: null,
+      });
+      expect(chatEventCard(toCarrier, withResolved("sender", events, [resolved("carrier")]))?.detail).toBe("Se resolvió a favor del transportista.");
+      expect(chatEventCard(toCarrier, withResolved("receiver", events, [resolved("carrier")]))?.detail).toBe("Se resolvió a favor del transportista.");
+      expect(chatEventCard(toCarrier, withResolved("sender", events, [resolved("partial")]))?.detail).toBe("Se resolvió con un acuerdo parcial.");
+    });
+
+    it("disputed → cancelled es una resolución, no un \"Envío cancelado\" a secas", () => {
+      const events = [toSender];
+      expect(chatEventCard(toSender, withResolved("sender", events, [resolved("sender")]))).toMatchObject({
+        text: "Disputa resuelta",
+        detail: "Se resolvió a tu favor.",
+        reason: null,
+      });
+      expect(chatEventCard(toSender, withResolved("carrier", events, [resolved("sender")]))?.detail).toBe("Se resolvió a favor del emisor.");
+    });
+
+    it("sin la disputa resuelta (todavía no llegó el detalle) cae a un texto genérico, no a leer el motivo", () => {
+      expect(chatEventCard(toCarrier, viewer("carrier"))?.detail).toBe("Movo revisó el caso y cerró la disputa.");
+    });
+
+    it("la \"Disputa abierta\" resuelta queda marcada, su hoja deja de prometer el aviso y sigue diciendo quién la abrió y por qué", () => {
+      const opened = event(ShipmentStatus.DISPUTED, new Date(2026, 9, 12), "opened", ShipmentStatus.ASSIGNED);
+      const events = [opened, toCarrier];
+      const cards = chatEventCards(events, withResolved("carrier", events, [resolved("carrier")]));
+      expect(cards.map((c) => [c.text, c.disputeResolved ?? false])).toEqual([
+        ["Disputa abierta", true],
+        ["Disputa resuelta", false],
+      ]);
+      expect(cards[0]?.detail).toBe("La abrió el emisor porque el paquete llegó dañado.");
+      expect(chatEventCards([opened], viewer("carrier"))[0]?.disputeResolved).toBeUndefined();
+      expect(chatEventExplanation(cards[0]!).join(" ")).toMatch(/ya se resolvió/);
+      expect(chatEventExplanation(cards[0]!).join(" ")).not.toMatch(/les va a avisar/);
+    });
+
+    it("una apertura resuelta sin su disputa cargada no muestra el detalle de otra", () => {
+      const opened = event(ShipmentStatus.DISPUTED, new Date(2026, 9, 12), "opened", ShipmentStatus.ASSIGNED);
+      const withOpen = { ...viewer("carrier"), dispute: { reason: "other" as never, openedByRole: "receiver" as const } };
+      expect(chatEventCards([opened, toCarrier], withOpen)[0]?.detail).toBeNull();
+    });
+
+    it("la hoja de la resolución dice el resultado y cómo quedó el envío", () => {
+      const completed = chatEventCard(toCarrier, withResolved("carrier", [toCarrier], [resolved("carrier")]))!;
+      expect(chatEventExplanation(completed)).toEqual([
+        "Se resolvió a tu favor.",
+        "Movo revisó lo que pasó con las partes y cerró el envío. El chat queda en solo lectura.",
+      ]);
+    });
+
+    it("con dos disputas, cada apertura dice su autor y su motivo: la resuelta con la suya y la abierta con la del detalle", () => {
+      const first = event(ShipmentStatus.DISPUTED, new Date(2026, 9, 12), "opened-1", ShipmentStatus.COMPLETED);
+      const second = event(ShipmentStatus.DISPUTED, new Date(2026, 9, 14), "opened-2", ShipmentStatus.COMPLETED);
+      const events = [first, toCarrier, second];
+      const viewerWith = {
+        ...withResolved("carrier", events, [resolved("carrier", { reason: "damaged" as never, openedByRole: "receiver" })]),
+        dispute: { reason: "not_delivered" as never, openedByRole: "sender" as const },
+      };
+      const cards = chatEventCards(events, viewerWith);
+      expect(cards.map((c) => [c.id, c.detail])).toEqual([
+        ["opened-1", "La abrió el receptor porque el paquete llegó dañado."],
+        [toCarrier.id, "Se resolvió a tu favor."],
+        ["opened-2", "La abrió el emisor porque el paquete no llegó a destino."],
+      ]);
+    });
   });
 
   it("no hay tarjeta para la creación, la publicación ni el pago", () => {
@@ -187,6 +359,54 @@ describe("buildChatTimeline", () => {
     expect(third.showName).toBe(true);
     expect(third.showAvatar).toBe(false);
     expect(third.groupStart).toBe(true);
+  });
+
+  it("la hora va una vez por racha de la misma persona en el mismo minuto, en la última burbuja", () => {
+    const items = buildChatTimeline({
+      messages: [
+        msg("1", "pedro", T(19, 35)),
+        msg("2", "pedro", T(19, 35)),
+        msg("3", "pedro", T(19, 35)),
+        msg("4", "pedro", T(19, 36)),
+        msg("5", ME, T(19, 36)),
+      ],
+      events: [],
+      currentUserId: ME,
+      now: NOW,
+    });
+    const times = items.flatMap((i) => (i.kind === "message" ? [[i.message.id, i.showTime] as const] : []));
+    // Nuevo → viejo. La 3 cierra la racha de las 19:35 (la 4 es de otro minuto); la 4 la cierra el cambio de autor.
+    expect(times).toEqual([
+      ["5", true],
+      ["4", true],
+      ["3", true],
+      ["2", false],
+      ["1", false],
+    ]);
+  });
+
+  it("un mensaje siguiente enviando o fallido no se lleva la hora de la burbuja confirmada", () => {
+    const items = buildChatTimeline({
+      messages: [msg("1", ME, T(19, 35)), { ...msg("2", ME, T(19, 35)), localState: "failed" }],
+      events: [],
+      currentUserId: ME,
+      now: NOW,
+    });
+    const times = items.flatMap((i) => (i.kind === "message" ? [[i.message.id, i.showTime] as const] : []));
+    expect(times).toEqual([
+      ["2", true],
+      ["1", true],
+    ]);
+  });
+
+  it("una tarjeta de evento en el medio corta la racha y cada mensaje lleva su hora", () => {
+    const items = buildChatTimeline({
+      messages: [msg("1", "pedro", T(19, 35)), msg("2", "pedro", new Date(T(19, 35).getTime() + 30_000))],
+      events: [{ id: "e1", text: "Retiro confirmado", live: false, createdAt: new Date(T(19, 35).getTime() + 10_000).toISOString() }],
+      currentUserId: ME,
+      now: NOW,
+    });
+    expect(items.every((i) => i.kind !== "message" || i.showTime)).toBe(true);
   });
 
   it("intercala las tarjetas de evento por fecha entre los mensajes", () => {

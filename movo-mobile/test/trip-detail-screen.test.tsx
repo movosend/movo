@@ -1,9 +1,24 @@
 import { ApiError } from "@movo/shared/dist/errors/api-error";
 import { ShipmentStatus } from "@movo/shared/dist/types/shipment";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
 import TripDetailScreen from "../app/(app)/carrier/trips/[id]/index";
 import { TripStatus, type TripAcceptedPackage, type TripWithAcceptedPackages } from "../src/api/trips-client";
+
+/** Confirma la hoja de "Iniciar viaje" (`TripStartSheet`): el inicio corre cuando termina de cerrarse. */
+async function confirmTripStartSheet() {
+  // La hoja se monta en un efecto (`useSheetAnimation`): primero se deja asentar el render del toque.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await act(async () => {
+    fireEvent.press(screen.getByTestId("trip-start-sheet-confirm"));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -223,6 +238,30 @@ describe("TripDetailScreen (MOVO-263)", () => {
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/(app)/(tabs)/transport", params: { tripId: "trip-1" } });
   });
 
+  it("un viaje completado con un paquete en disputa lo aclara arriba y marca la fila", async () => {
+    mockUseTrip.mockReturnValue(
+      loaded({
+        ...TRIP,
+        status: TripStatus.COMPLETED,
+        hasAcceptedPackages: true,
+        acceptedPackagesCount: 1,
+        disputedPackagesCount: 1,
+        packages: [{ ...pkg("ship-1", 1860), status: ShipmentStatus.DISPUTED, dispute: { id: "d1", reason: "damaged" as never, openedByRole: "sender" as const, openedAt: "2026-11-11T22:00:00.000Z" } }],
+      }),
+    );
+    const { getByTestId } = await render(<TripDetailScreen />);
+
+    expect(getByTestId("trip-detail-disputed-notice")).toHaveTextContent(/1 paquete en disputa: no cuenta como llevado/);
+    expect(getByTestId("trip-detail-package-ship-1-status")).toHaveTextContent("En disputa");
+    expect(getByTestId("trip-detail-package-ship-1-dispute")).toHaveTextContent("La abrió el emisor porque el paquete llegó dañado.");
+  });
+
+  it("sin paquetes en disputa no muestra el aviso", async () => {
+    mockUseTrip.mockReturnValue(loaded(WITH_PACKAGES));
+    const { queryByTestId } = await render(<TripDetailScreen />);
+    expect(queryByTestId("trip-detail-disputed-notice")).toBeNull();
+  });
+
   it("AC2/AC5: con paquetes lista las filas y el total, sin editar, con nota y 'Iniciar viaje'", async () => {
     mockUseTrip.mockReturnValue(loaded(WITH_PACKAGES));
     const { getByText, getByTestId, queryByTestId } = await render(<TripDetailScreen />);
@@ -342,6 +381,7 @@ describe("TripDetailScreen (MOVO-263)", () => {
     const { getByTestId } = await render(<TripDetailScreen />);
 
     await fireEvent.press(getByTestId("trip-detail-start"));
+    await confirmTripStartSheet();
 
     await waitFor(() => expect(mockStartMutateAsync).toHaveBeenCalledWith("trip-1"));
     await waitFor(() => expect(getByTestId("trip-detail-start-error")).toBeTruthy());
@@ -355,6 +395,7 @@ describe("TripDetailScreen (MOVO-263)", () => {
     const { getByTestId, getByText, queryByTestId } = await render(<TripDetailScreen />);
 
     await fireEvent.press(getByTestId("trip-detail-start"));
+    await confirmTripStartSheet();
 
     await waitFor(() => expect(getByText("Para iniciar tu viaje necesitás completar estos dos pasos.")).toBeTruthy());
     expect(getByTestId("carrier-requirements-sheet-checklist-license-cta")).toBeTruthy();
@@ -368,6 +409,7 @@ describe("TripDetailScreen (MOVO-263)", () => {
     const { getByTestId, queryByTestId } = await render(<TripDetailScreen />);
 
     await fireEvent.press(getByTestId("trip-detail-start"));
+    await confirmTripStartSheet();
 
     await waitFor(() => expect(getByTestId("trip-detail-start-error")).toBeTruthy());
     expect(queryByTestId("carrier-requirements-sheet")).toBeNull();
@@ -455,6 +497,7 @@ describe("TripDetailScreen (MOVO-263)", () => {
     const { getByTestId } = await render(<TripDetailScreen />);
 
     await fireEvent.press(getByTestId("trip-detail-start"));
+    await confirmTripStartSheet();
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: "/route", params: { tripId: "trip-1" } }));
   });

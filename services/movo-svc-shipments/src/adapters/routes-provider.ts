@@ -1,4 +1,4 @@
-import { ApiError } from "@movo/shared";
+import { ApiError, type ProviderLogger } from "@movo/shared";
 import { createMockRoutesProvider } from "./mock-routes-provider";
 import { createGoogleRoutesProvider } from "./google-routes-provider";
 
@@ -30,6 +30,9 @@ export interface RouteInput {
   /** Paradas intermedias, en orden (MOVO-346: el recorrido completo de "Mi ruta"). Google
    * acepta hasta `MAX_ROUTE_INTERMEDIATES`; el caller recorta antes de pedir. */
   intermediates?: RouteLatLng[];
+  /** Rumbo del vehículo en el origen, en grados (0-359). MOVO-357: sin él Google puede arrancar la
+   * ruta en la dirección contraria a la que va el auto y volver con una vuelta en U. */
+  originHeading?: number;
   /** Default `per_trip` — los callers previos a MOVO-237 no lo pasan. */
   mode?: RouteMode;
   /** Timeout de la llamada al proveedor; sin él, el default del provider (5 s). MOVO-346: "Mi ruta" lo acota
@@ -104,12 +107,12 @@ export interface RoutesProviderConfig {
  * depender de una API key de Google para levantar el servicio en dev/test/CI. Falla
  * rápido al arrancar si se pide "google" sin la key.
  */
-export function createRoutesProvider(config: RoutesProviderConfig): RoutesProvider {
+export function createRoutesProvider(config: RoutesProviderConfig, log?: ProviderLogger): RoutesProvider {
   if (config.ROUTES_PROVIDER === "google") {
     if (!config.GOOGLE_MAPS_API_KEY) {
       throw new Error("ROUTES_PROVIDER=google requiere GOOGLE_MAPS_API_KEY");
     }
-    return createGoogleRoutesProvider({ apiKey: config.GOOGLE_MAPS_API_KEY });
+    return createGoogleRoutesProvider({ apiKey: config.GOOGLE_MAPS_API_KEY, log });
   }
   return createMockRoutesProvider();
 }

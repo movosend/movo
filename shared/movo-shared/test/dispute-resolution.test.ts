@@ -7,6 +7,7 @@ import {
   splitDisputeStake,
 } from "../src/config/dispute-resolution";
 import { estimateMpFeeArs } from "../src/config/commission";
+import { disputeResolutionEventReason } from "../src/config/dispute-resolution-reason";
 import { renderNotificationTrigger } from "../src/config/notification-templates";
 
 describe("matriz de resolución de disputas (MOVO-337, DD-056)", () => {
@@ -97,5 +98,11 @@ describe("push disputeResolved", () => {
     expect(winner.body).not.toMatch(/\$|\d/);
     expect(renderNotificationTrigger("disputeResolved", { result: "unfavorable", ratingPending: false }).body).not.toContain("calificar");
     expect(renderNotificationTrigger("disputeResolved", { result: "neutral", ratingPending: false }).body).toContain("ibas a recibir");
+  });
+});
+
+describe("motivo del evento de resolución", () => {
+  it.each(["sender", "carrier", "partial"] as const)("%s: tiene un texto propio", (outcome) => {
+    expect(disputeResolutionEventReason(outcome)).toMatch(/^Disputa resuelta/);
   });
 });

@@ -1,5 +1,6 @@
 import { argentinaWeekday } from "@movo/shared/dist/config/trip-recurrence";
 import { ApiError } from "@movo/shared/dist/errors/api-error";
+import { ShipmentStatus } from "@movo/shared/dist/types/shipment";
 import { MenuView } from "@react-native-menu/menu";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
@@ -26,9 +27,16 @@ import { useCancelTrip, useStartTrip, useTrip, useUpdateTrip } from "../../../..
 import { useThemeColors } from "../../../../../src/hooks/use-theme-colors";
 import { friendlyErrorMessage } from "../../../../../src/lib/error-messages";
 import { canCarrierWithdraw, formatPriceArs, shortAddressLabel } from "../../../../../src/lib/shipment-format";
-import { formatTripDateLong, formatTripStartErrorMessage, tripDisplayCode } from "../../../../../src/lib/trip-format";
+import {
+  formatTripDateLong,
+  formatTripStartErrorMessage,
+  tripDisplayCode,
+  tripDisputedNotice,
+} from "../../../../../src/lib/trip-format";
 import { weekdayName } from "../../../../../src/lib/trip-recurrence";
 import { requireCarrierLocation } from "../../../../../src/store/carrier-location-gate-store";
+import { useTripStartConfirm } from "../../../../../src/hooks/use-trip-start-confirm";
+import { TripStartSheet } from "../../../../../components/trips/trip-start-sheet";
 import { TripStatus, type TripAcceptedPackage, type TripWithAcceptedPackages } from "../../../../../src/api/trips-client";
 
 const EDIT_ACTION_ID = "edit-trip";
@@ -100,6 +108,7 @@ export default function TripDetailScreen() {
   const startTrip = useStartTrip();
   const updateTrip = useUpdateTrip();
   const requirements = useCarrierRequirementsSheet("start");
+  const tripStart = useTripStartConfirm();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   // MOVO-314: cancelar con paquetes aceptados baja al transportista de cada envío antes de cancelar
@@ -191,7 +200,8 @@ export default function TripDetailScreen() {
 
   // Iniciar el viaje arranca el tracking: sin ubicación en segundo plano se cortaría apenas se
   // apague la pantalla, así que primero pasa por el gate (MOVO-279).
-  const handleStart = (t: TripWithAcceptedPackages) => requireCarrierLocation(() => startTripNow(t));
+  const handleStart = (t: TripWithAcceptedPackages) =>
+    tripStart.requestStart(t, () => requireCarrierLocation(() => startTripNow(t)));
 
   const startTripNow = async (t: TripWithAcceptedPackages) => {
     setStartError(null);
@@ -264,6 +274,7 @@ export default function TripDetailScreen() {
 
   const packages = trip.packages ?? [];
   const hasPackages = trip.acceptedPackagesCount > 0;
+  const disputedCount = trip.disputedPackagesCount ?? packages.filter((p) => p.status === ShipmentStatus.DISPUTED).length;
   const isDeclared = trip.status === TripStatus.DECLARED;
   const canEdit = isDeclared && !hasPackages;
   // MOVO-314: con paquetes se puede cancelar mientras todos sean retirables (ninguno en tránsito).
@@ -369,6 +380,14 @@ export default function TripDetailScreen() {
                 <TripRecurrenceBadge testID="trip-detail-recurrence" weekdays={trip.recurrenceWeekdays} />
               ) : null}
             </View>
+            {/* "Completado" solo, con un paquete en disputa, se leía como si lo hubieras llevado. */}
+            {disputedCount > 0 ? (
+              <View testID="trip-detail-disputed-notice" className="rounded-lg bg-warning-100 px-3.5 py-3">
+                <Text className="font-sans text-[13px] leading-[19px] text-warning-700">
+                  {tripDisputedNotice(disputedCount)}
+                </Text>
+              </View>
+            ) : null}
 
             <View>
               <View className="flex-row gap-3.5">
@@ -544,6 +563,7 @@ export default function TripDetailScreen() {
         />
       ) : null}
       <CarrierRequirementsSheet {...requirements.sheetProps} />
+      <TripStartSheet {...tripStart.sheetProps} />
     </SafeAreaView>
   );
 }

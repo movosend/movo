@@ -17,7 +17,6 @@ import { type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { PublicProfile } from "@movo/shared/dist/types/user-profile";
-import type { ReceiverConfirmationStatus } from "../../../components/shipments/counterpart-card";
 import { SuspendedActionNotice } from "../../../components/account/suspended-action-notice";
 import { EvidencePhotosSection } from "../../../components/shipments/evidence-photos-section";
 import { PackageCard } from "../../../components/shipments/package-card";
@@ -29,11 +28,11 @@ import { AvatarImage } from "../../../components/ui/avatar-image";
 import { ErrorBanner } from "../../../components/ui/error-banner";
 import { GridPattern } from "../../../components/ui/grid-pattern";
 import { DebtDiscount } from "../../../components/payments/debt-discount";
-import { PaymentMethodBadge } from "../../../components/shipments/payment-method-badge";
 import { SkeletonBlock } from "../../../components/ui/skeleton-block";
 import { useActiveSuspension } from "../../../src/hooks/use-account-restriction";
 import { useMyOffers } from "../../../src/hooks/use-offers";
 import { usePublicProfile } from "../../../src/hooks/use-profile";
+import { disputeExplanation } from "../../../src/lib/dispute-format";
 import { useThemeColors } from "../../../src/hooks/use-theme-colors";
 import { useAuthStore } from "../../../src/store/auth-store";
 import {
@@ -51,7 +50,6 @@ import {
   formatRouteDistanceKm,
   formatTripDistanceKm,
   haversineDistanceKm,
-  receiverConfirmationStatus,
   shortAddressLabel,
   zoneLabelFromAddress,
 } from "../../../src/lib/shipment-format";
@@ -66,17 +64,6 @@ function Eyebrow({ children }: { children: ReactNode }) {
   );
 }
 
-// MOVO-177 (feedback de UI): copy plano bajo el nombre para el receptor -- distinto
-// del chip de `CounterpartCard` (usado en `shipments/[id].tsx`, vista emisor/
-// receptor), porque acá las dos partes conviven en una sola card ("Con quién
-// tratás") y un chip de color por fila competiría visualmente con el badge de
-// identidad verificada de la fila del emisor.
-const RECEIVER_CONFIRMATION_TEXT: Record<ReceiverConfirmationStatus, string> = {
-  pending: "Todavía no confirmó si acepta el paquete",
-  confirmed: "Ya aceptó recibir el paquete",
-  rejected: "Rechazó recibir el paquete",
-};
-
 function reputationSuffix(profile: PublicProfile): string | undefined {
   if (profile.reputationScore === null) return undefined;
   const scoreLabel = profile.reputationScore.toFixed(1).replace(".", ",");
@@ -84,22 +71,20 @@ function reputationSuffix(profile: PublicProfile): string | undefined {
 }
 
 /**
- * Una fila de la card "Con quién tratás" (MOVO-177, feedback de UI sobre el mockup):
- * avatar + nombre + rol inline, y debajo, según el rol, o la reputación (emisor,
- * `ProfileVerifiedBadge` con sufijo) o el estado de confirmación (receptor, texto
- * plano) -- nunca ambos, y nunca inventado si `profile.reputationScore` es `null`
- * (perfil sin calificaciones todavía).
+ * Una fila de la card "Con quién tratás" (MOVO-177): avatar + nombre + rol inline, y debajo la
+ * identidad verificada con la reputación (nunca inventada si `profile.reputationScore` es `null`).
+ * Emisor y receptor se ven igual (feedback de TestFlight build 18): antes el receptor mostraba
+ * "Ya aceptó recibir el paquete" en lugar del badge, redundante para un envío publicado y que
+ * hacía parecer que no estaba verificado.
  */
 function PartyRow({
   userId,
   roleLabel,
-  receiverConfirmation,
   onPress,
   testID,
 }: {
   userId: string;
   roleLabel: string;
-  receiverConfirmation?: ReceiverConfirmationStatus;
   onPress?: () => void;
   testID?: string;
 }) {
@@ -144,11 +129,7 @@ function PartyRow({
           {profile.fullName}{" "}
           <Text className="font-sans text-small text-fg-3">· {roleLabel}</Text>
         </Text>
-        {receiverConfirmation ? (
-          <Text className="mt-1 font-sans text-small text-fg-2">
-            {RECEIVER_CONFIRMATION_TEXT[receiverConfirmation]}
-          </Text>
-        ) : profile.isVerified ? (
+        {profile.isVerified ? (
           <ProfileVerifiedBadge suffix={reputationSuffix(profile)} />
         ) : null}
         <AccountStatusChip
@@ -273,6 +254,16 @@ export default function TransportShipmentDetailScreen() {
   // ya pasó a `accepted` y dejó de aparecer ahí.
   const isAssignedToMe =
     !!currentUser?.userId && shipment?.carrierId === currentUser.userId;
+  // Un envío ya terminado no es "te eligieron, el viaje arranca el…" (feedback de TestFlight, build 17).
+  // Uno en disputa tampoco: no hay nada que retirar. Sin afirmar retención: desde `completed` el cobro ya se acreditó (DD-054).
+  const assignedOutcome =
+    shipment?.status === ShipmentStatus.DELIVERED || shipment?.status === ShipmentStatus.COMPLETED
+      ? "completed"
+      : shipment?.status === ShipmentStatus.CANCELLED
+        ? "cancelled"
+        : shipment?.status === ShipmentStatus.DISPUTED
+          ? "disputed"
+          : null;
 
   const openProfile = (userId: string) => router.push(`/profile/${userId}`);
 
@@ -397,7 +388,6 @@ export default function TransportShipmentDetailScreen() {
             className="flex-1"
             contentContainerClassName="gap-5 px-5 pb-6 pt-4"
           >
-            <PaymentMethodBadge paymentMethod={shipment.paymentMethod} testID="transport-detail-cash-badge" />
             {myActiveOffer ? (
               <Pressable
                 testID="transport-active-offer-card"
@@ -462,11 +452,25 @@ export default function TransportShipmentDetailScreen() {
                 onPress={() => router.push(`/(app)/shipments/${shipment.id}`)}
                 accessibilityRole="button"
                 accessibilityLabel="Ver el detalle del envío"
-                className="rounded-[14px] border border-lime-500/50 bg-lime-100 p-4 active:opacity-80 dark:border-lime-500/30 dark:bg-lime-500/[0.14]"
+                className={`rounded-[14px] border p-4 active:opacity-80 ${
+                  assignedOutcome === "disputed"
+                    ? "border-warning-500/40 bg-warning-100"
+                    : "border-lime-500/50 bg-lime-100 dark:border-lime-500/30 dark:bg-lime-500/[0.14]"
+                }`}
               >
                 <View className="flex-row items-center justify-between gap-2">
-                  <Text className="font-sans-semibold text-small text-lime-800 dark:text-lime-300">
-                    Te eligieron para este envío
+                  <Text
+                    className={`font-sans-semibold text-small ${
+                      assignedOutcome === "disputed" ? "text-warning-700" : "text-lime-800 dark:text-lime-300"
+                    }`}
+                  >
+                    {assignedOutcome === "completed"
+                      ? "Entregaste este envío"
+                      : assignedOutcome === "cancelled"
+                        ? "Este envío se canceló"
+                        : assignedOutcome === "disputed"
+                          ? "Este envío está en disputa"
+                          : "Te eligieron para este envío"}
                   </Text>
                   <ChevronRight size={16} strokeWidth={2} color={activeOfferAccentColor} />
                 </View>
@@ -477,13 +481,29 @@ export default function TransportShipmentDetailScreen() {
                     explicando el próximo paso concreto: cuándo arranca el viaje. */}
                 <Text
                   testID="transport-assigned-to-me-detail"
-                  className="mt-1.5 font-sans text-[13px] leading-[19px] text-lime-800/80 dark:text-lime-200/80"
+                  className={`mt-1.5 font-sans text-[13px] leading-[19px] ${
+                    assignedOutcome === "disputed" ? "text-warning-700" : "text-lime-800/80 dark:text-lime-200/80"
+                  }`}
                 >
-                  El viaje arranca el {effectivePickupDateLabel}, de{" "}
-                  {formatTimeRange(effectivePickupTimeWindowStart, effectivePickupTimeWindowEnd)}. Ese día retirás el
-                  paquete y arrancás el viaje hasta la entrega.
+                  {assignedOutcome === "disputed" ? (
+                    `${shipment.dispute ? `${disputeExplanation(shipment.dispute, "carrier")} ` : ""}Movo lo está revisando y te va a avisar cuando se resuelva.`
+                  ) : assignedOutcome === "completed" ? (
+                    "Lo que cobraste y la calificación están en el detalle del envío."
+                  ) : assignedOutcome === "cancelled" ? (
+                    "Ya no tenés que retirarlo. El motivo está en el detalle del envío."
+                  ) : (
+                    <>
+                      El viaje arranca el {effectivePickupDateLabel}, de{" "}
+                      {formatTimeRange(effectivePickupTimeWindowStart, effectivePickupTimeWindowEnd)}. Ese día retirás el
+                      paquete y arrancás el viaje hasta la entrega.
+                    </>
+                  )}
                 </Text>
-                <Text className="mt-2.5 font-sans-semibold text-[13px] text-lime-800 dark:text-lime-300">
+                <Text
+                  className={`mt-2.5 font-sans-semibold text-[13px] ${
+                    assignedOutcome === "disputed" ? "text-warning-700" : "text-lime-800 dark:text-lime-300"
+                  }`}
+                >
                   Ver detalle del envío
                 </Text>
               </Pressable>
@@ -665,7 +685,8 @@ export default function TransportShipmentDetailScreen() {
                     </Text>
                     <View className="mt-2 self-start rounded-full bg-bg-mute px-3 py-2">
                       <Text className="font-sans-medium text-[12px] text-fg">
-                        Sin horario fijo · lo definís vos en la oferta
+                        {/* Ya asignado, la oferta está hecha: "lo definís vos en la oferta" ya no aplica. */}
+                        {isAssignedToMe ? "Sin horario fijo" : "Sin horario fijo · lo definís vos en la oferta"}
                       </Text>
                     </View>
                   </View>
@@ -700,9 +721,6 @@ export default function TransportShipmentDetailScreen() {
                 <PartyRow
                   userId={shipment.receiverId}
                   roleLabel="recibe"
-                  receiverConfirmation={receiverConfirmationStatus(
-                    shipment.status,
-                  )}
                   onPress={() => openProfile(shipment.receiverId)}
                   testID="transport-detail-receiver"
                 />

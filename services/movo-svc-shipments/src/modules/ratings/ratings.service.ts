@@ -11,14 +11,18 @@ import {
   RECEIVER_RATING_CATEGORIES,
   RatingCategoryScoreField,
   ReputationCategoryScore,
+  type ApiErrorCode,
+  type RatingBlockReason,
+  type RatingEligibility,
+  type ShipmentRatingEligibility,
 } from "@movo/shared";
 import { FastifyBaseLogger } from "fastify";
 import { ShipmentRepository } from "../../repositories/shipment-repository";
 import { RatingRepository } from "../../repositories/rating-repository";
 import { NotificationsClient } from "../../adapters/notifications-client";
 import { Shipment, ShipmentEvent } from "../../models/shipment";
-import { Rating, RatingCategoryScoresInput, RatingRole } from "../../models/rating";
-import { isRatingWindowOpen, RATING_WINDOW_HOURS } from "../../domain/rating-window";
+import { Rating, RatingCategoryScoresInput, RatingRole, RatingWithRaterRole } from "../../models/rating";
+import { computeRatingWindowDeadline, RATING_WINDOW_HOURS } from "../../domain/rating-window";
 import { computeCategoryScores, computeReputationScore, ReputationResult } from "../../domain/reputation";
 import { FULFILLED_SHIPMENT_STATUSES } from "../../domain/shipment-state-machine";
 import type { DisputeRecord, DisputeRepository } from "../../repositories/dispute-repository";
@@ -75,8 +79,13 @@ type ServiceLogger =
   | FastifyBaseLogger
   | { warn: (obj: unknown, msg?: string) => void };
 
+/** Roles que cuentan "como emisor" (pestaña del perfil y desglose `asSender`): lo recibido
+ * como receptor también es del lado cliente, y comparte categorías con el emisor. */
+export const PROFILE_SENDER_RATING_ROLES: readonly RatingRole[] = [RatingRole.sender, RatingRole.receiver];
+
 /** AC1: rol del usuario dentro de ESTE envío en particular. `null` si no es ninguna de
  * las tres partes -- el caller decide qué `ApiError` corresponde. */
+
 function resolveShipmentRole(shipment: Shipment, userId: string): RatingRole | null {
   if (userId === shipment.senderId) {
     return RatingRole.sender;
@@ -88,6 +97,20 @@ function resolveShipmentRole(shipment: Shipment, userId: string): RatingRole | n
     return RatingRole.receiver;
   }
   return null;
+}
+
+/** A quién califica cada parte: emisor y receptor al transportista; el transportista a los dos. */
+function ratingCounterparties(
+  shipment: Shipment,
+  raterRole: RatingRole,
+): Array<{ rateeId: string; rateeRole: RatingRole }> {
+  if (raterRole === RatingRole.carrier) {
+    return [
+      { rateeId: shipment.senderId, rateeRole: RatingRole.sender },
+      { rateeId: shipment.receiverId, rateeRole: RatingRole.receiver },
+    ];
+  }
+  return shipment.carrierId ? [{ rateeId: shipment.carrierId, rateeRole: RatingRole.carrier }] : [];
 }
 
 /**
@@ -161,13 +184,46 @@ interface RatingParties {
   rateeRole: RatingRole;
 }
 
-function isWindowOpenFrom(anchor: Date, now: Date): boolean {
-  return now.getTime() <= anchor.getTime() + RATING_WINDOW_HOURS * 60 * 60 * 1000;
+function windowEndFrom(anchor: Date): Date {
+  return new Date(anchor.getTime() + RATING_WINDOW_HOURS * 60 * 60 * 1000);
+}
+
+interface RatingWriteBlock {
+  statusCode: 403 | 409;
+  code: ApiErrorCode;
+  message: string;
+  reason: RatingBlockReason;
+}
+
+const WINDOW_EXPIRED_BLOCK: RatingWriteBlock = {
+  statusCode: 409,
+  code: "SHIPMENT_RATING_WINDOW_EXPIRED",
+  message: "El plazo de 72 horas para calificar este envío ya venció.",
+  reason: "window_expired",
+};
+
+const NOT_DELIVERED_BLOCK: RatingWriteBlock = {
+  statusCode: 409,
+  code: "SHIPMENT_NOT_DELIVERED",
+  message: "El envío todavía no fue entregado.",
+  reason: "not_delivered",
+};
+
+/** Se puede escribir hasta `windowEndsAt`, o el bloqueo que corresponde. */
+type RatingWriteCheck = { block: null; windowEndsAt: Date } | { block: RatingWriteBlock; windowEndsAt: null };
+
+function blocked(block: RatingWriteBlock): RatingWriteCheck {
+  return { block, windowEndsAt: null };
+}
+
+/** Abierta si `now` no pasó del cierre de la ventana. */
+function openUntil(windowEndsAt: Date, now: Date): RatingWriteCheck {
+  return now.getTime() <= windowEndsAt.getTime() ? { block: null, windowEndsAt } : blocked(WINDOW_EXPIRED_BLOCK);
 }
 
 /**
- * AC3/AC8/AC9: precondiciones de estado compartidas por alta y edición. Nunca deja
- * pasar un 500 -- todo incumplimiento resuelve a un `ApiError` explícito (AC3).
+ * AC3/AC8/AC9: precondiciones de estado compartidas por alta y edición. Si se puede escribir, hasta cuándo (lo
+ * muestra el mobile); si no, el error que corresponde (AC3: nunca un 500) y el motivo para el cliente.
  *
  * MOVO-337 (AC12): esta es la ÚNICA regla de quién puede calificar un envío no entregado. Además de los entregados:
  * - **Disputa resuelta** (DD-056): califica el ganador (en `partial`, las dos partes), dentro de las 72 h desde que
@@ -176,6 +232,60 @@ function isWindowOpenFrom(anchor: Date, now: Date): boolean {
  *   califica al transportista, dentro de las 72 h desde la cancelación.
  * Ningún otro envío cancelado se califica, y no hay penalización automática de reputación en ningún caso.
  */
+function checkRatingWrite(
+  shipment: Shipment,
+  events: ShipmentEvent[],
+  now: Date,
+  parties: RatingParties,
+  latestDispute: DisputeRecord | null,
+): RatingWriteCheck {
+  if (shipment.status === ShipmentStatus.DISPUTED) {
+    return blocked({
+      statusCode: 409,
+      code: "SHIPMENT_RATING_DISPUTE_ACTIVE",
+      message: "El envío tiene una disputa activa -- no se puede calificar hasta que se resuelva.",
+      reason: "dispute_active",
+    });
+  }
+  if (latestDispute?.status === DisputeStatus.RESOLVED && latestDispute.resolution) {
+    const { outcome, resolvedAt } = latestDispute.resolution;
+    const winners = disputeRatingWinners(outcome);
+    if (!winners.includes(parties.raterRole)) {
+      return blocked({
+        statusCode: 403,
+        code: "AUTH_FORBIDDEN",
+        message: "Este envío tuvo una disputa: solo califica quien la ganó.",
+        reason: "dispute_lost",
+      });
+    }
+    return resolvedAt ? openUntil(windowEndFrom(resolvedAt), now) : blocked(WINDOW_EXPIRED_BLOCK);
+  }
+  if (shipment.status === ShipmentStatus.CANCELLED) {
+    const cancellation = [...events].reverse().find((event) => event.toStatus === ShipmentStatus.CANCELLED);
+    if (cancellation?.attribution === "carrier") {
+      if (parties.raterRole !== RatingRole.sender || parties.rateeRole !== RatingRole.carrier) {
+        return blocked({
+          statusCode: 403,
+          code: "AUTH_FORBIDDEN",
+          message: "El transportista no se presentó al retiro: solo el emisor puede calificarlo.",
+          reason: "not_delivered",
+        });
+      }
+      return openUntil(windowEndFrom(cancellation.createdAt), now);
+    }
+    return blocked(NOT_DELIVERED_BLOCK);
+  }
+  // MOVO-208: `completed` (entregado Y pago liberado) también puede calificarse -- es
+  // una consecuencia posterior de `delivered`, no un estado que deba cerrar la ventana
+  // de calificación. `deliveredAt` sigue siendo la referencia real de la ventana de
+  // 72h en los dos casos: no se toca al pasar a `completed` (MOVO-212).
+  if (!FULFILLED_SHIPMENT_STATUSES.includes(shipment.status) || !shipment.deliveredAt) {
+    return blocked(NOT_DELIVERED_BLOCK);
+  }
+  return openUntil(computeRatingWindowDeadline(shipment.deliveredAt, events), now);
+}
+
+/** Ver `checkRatingWrite`: el alta y la edición convierten el bloqueo en el `ApiError` que corresponde. */
 function assertRatingWindowAllowsWrite(
   shipment: Shipment,
   events: ShipmentEvent[],
@@ -183,66 +293,9 @@ function assertRatingWindowAllowsWrite(
   parties: RatingParties,
   latestDispute: DisputeRecord | null,
 ): void {
-  if (shipment.status === ShipmentStatus.DISPUTED) {
-    throw new ApiError(
-      409,
-      "SHIPMENT_RATING_DISPUTE_ACTIVE",
-      "El envío tiene una disputa activa -- no se puede calificar hasta que se resuelva.",
-    );
-  }
-  if (latestDispute?.status === DisputeStatus.RESOLVED && latestDispute.resolution) {
-    const { outcome, resolvedAt } = latestDispute.resolution;
-    const winners = disputeRatingWinners(outcome);
-    if (!winners.includes(parties.raterRole)) {
-      throw new ApiError(
-        403,
-        "AUTH_FORBIDDEN",
-        "Este envío tuvo una disputa: solo califica quien la ganó.",
-      );
-    }
-    if (!resolvedAt || !isWindowOpenFrom(resolvedAt, now)) {
-      throw new ApiError(
-        409,
-        "SHIPMENT_RATING_WINDOW_EXPIRED",
-        "El plazo de 72 horas para calificar este envío ya venció.",
-      );
-    }
-    return;
-  }
-  if (shipment.status === ShipmentStatus.CANCELLED) {
-    const cancellation = [...events].reverse().find((event) => event.toStatus === ShipmentStatus.CANCELLED);
-    if (cancellation?.attribution === "carrier") {
-      if (parties.raterRole !== RatingRole.sender || parties.rateeRole !== RatingRole.carrier) {
-        throw new ApiError(
-          403,
-          "AUTH_FORBIDDEN",
-          "El transportista no se presentó al retiro: solo el emisor puede calificarlo.",
-        );
-      }
-      if (!isWindowOpenFrom(cancellation.createdAt, now)) {
-        throw new ApiError(
-          409,
-          "SHIPMENT_RATING_WINDOW_EXPIRED",
-          "El plazo de 72 horas para calificar este envío ya venció.",
-        );
-      }
-      return;
-    }
-    throw new ApiError(409, "SHIPMENT_NOT_DELIVERED", "El envío todavía no fue entregado.");
-  }
-  // MOVO-208: `completed` (entregado Y pago liberado) también puede calificarse -- es
-  // una consecuencia posterior de `delivered`, no un estado que deba cerrar la ventana
-  // de calificación. `deliveredAt` sigue siendo la referencia real de la ventana de
-  // 72h en los dos casos: no se toca al pasar a `completed` (MOVO-212).
-  if (!FULFILLED_SHIPMENT_STATUSES.includes(shipment.status) || !shipment.deliveredAt) {
-    throw new ApiError(409, "SHIPMENT_NOT_DELIVERED", "El envío todavía no fue entregado.");
-  }
-  if (!isRatingWindowOpen(shipment.deliveredAt, events, now)) {
-    throw new ApiError(
-      409,
-      "SHIPMENT_RATING_WINDOW_EXPIRED",
-      "El plazo de 72 horas para calificar este envío ya venció.",
-    );
+  const { block } = checkRatingWrite(shipment, events, now, parties, latestDispute);
+  if (block) {
+    throw new ApiError(block.statusCode, block.code, block.message);
   }
 }
 
@@ -274,12 +327,14 @@ export function createRatingsService(
       }
       assertCategoriesMatchRateeRole(rateeRole, input);
 
+      // Rol de quien califica en este envío: se guarda en la fila (MOVO-354), las partes pueden cambiar después.
+      const raterRole = resolveShipmentRole(shipment, input.raterId);
       const events = await shipmentRepository.listEvents(input.shipmentId);
       assertRatingWindowAllowsWrite(
         shipment,
         events,
         new Date(),
-        { raterRole: resolveShipmentRole(shipment, input.raterId) ?? RatingRole.sender, rateeRole },
+        { raterRole: raterRole ?? RatingRole.sender, rateeRole },
         (await disputeRepository?.findLatestByShipment(input.shipmentId)) ?? null,
       );
 
@@ -291,6 +346,7 @@ export function createRatingsService(
         raterId: input.raterId,
         rateeId: input.rateeId,
         role: rateeRole,
+        raterRole,
         score: input.score,
         comment: input.comment,
         ...pickCategoryScores(input),
@@ -362,6 +418,44 @@ export function createRatingsService(
     },
 
     /**
+     * A quién puede calificar el caller en este envío y, si no, por qué: la misma regla que el alta y la edición,
+     * evaluada para cada contraparte, para que el mobile no ofrezca calificar cuando el backend lo va a rechazar
+     * (ej. el receptor tras una disputa resuelta). Solo partes del envío.
+     */
+    async getRatingEligibility(shipmentId: string, callerId: string): Promise<ShipmentRatingEligibility> {
+      const shipment = await shipmentRepository.findById(shipmentId);
+      if (!shipment) {
+        throw new ApiError(404, "NOT_FOUND", "Envío no encontrado.");
+      }
+      const raterRole = resolveShipmentRole(shipment, callerId);
+      if (raterRole === null) {
+        throw new ApiError(403, "AUTH_FORBIDDEN", "No participaste de este envío.");
+      }
+      const [events, latestDispute] = await Promise.all([
+        shipmentRepository.listEvents(shipmentId),
+        disputeRepository?.findLatestByShipment(shipmentId),
+      ]);
+      const now = new Date();
+      const counterparties = ratingCounterparties(shipment, raterRole).map(({ rateeId, rateeRole }): RatingEligibility => {
+        const { block, windowEndsAt } = checkRatingWrite(
+          shipment,
+          events,
+          now,
+          { raterRole, rateeRole },
+          latestDispute ?? null,
+        );
+        return {
+          rateeId,
+          rateeRole,
+          canRate: block === null,
+          reason: block?.reason ?? null,
+          windowEndsAt: windowEndsAt?.toISOString() ?? null,
+        };
+      });
+      return { counterparties };
+    },
+
+    /**
      * AC10: consumido por el endpoint interno que lee `movo-svc-users`. MOVO-170 lo
      * paginó (`cursor` opcional) -- sin cursor es la primera página, mismo
      * comportamiento que antes de esta US para la composición del perfil (límite 10).
@@ -372,8 +466,26 @@ export function createRatingsService(
       userId: string,
       limit: number,
       cursor?: string,
-    ): Promise<{ items: Rating[]; nextCursor: string | null }> {
-      return ratingRepository.listRecentByRateePaginated(userId, limit, cursor);
+      roles?: readonly RatingRole[],
+    ): Promise<{ items: RatingWithRaterRole[]; nextCursor: string | null }> {
+      return ratingRepository.listRecentByRateePaginated(userId, limit, cursor, roles);
+    },
+
+    /**
+     * Las últimas `limit` del perfil público: todas y las de cada pestaña por separado, en una sola llamada de
+     * `svc-users`. Filtrar las generales por rol dejaba vacía una pestaña con reseñas más viejas. La de emisor suma las
+     * recibidas como receptor (`PROFILE_SENDER_RATING_ROLES`): no tienen pestaña propia.
+     */
+    async listRecentRatingsByRoleForUser(
+      userId: string,
+      limit: number,
+    ): Promise<{ all: RatingWithRaterRole[]; asSender: RatingWithRaterRole[]; asCarrier: RatingWithRaterRole[] }> {
+      const [all, asSender, asCarrier] = await Promise.all([
+        ratingRepository.listRecentByRateePaginated(userId, limit),
+        ratingRepository.listRecentByRateePaginated(userId, limit, undefined, PROFILE_SENDER_RATING_ROLES),
+        ratingRepository.listRecentByRateePaginated(userId, limit, undefined, [RatingRole.carrier]),
+      ]);
+      return { all: all.items, asSender: asSender.items, asCarrier: asCarrier.items };
     },
 
     /**
@@ -405,11 +517,10 @@ export function createRatingsService(
       // AC3: "asSender"/"asCarrier" son el MISMO cálculo (`computeReputationScore`,
       // AC1) restringido a las calificaciones recibidas en ese rol -- `role` acá es el
       // rol del CALIFICADO en cada envío puntual (models/rating.ts), no un rol de
-      // cuenta. Las calificaciones como `receiver` entran al global pero no tienen
-      // desglose propio -- AC3 solo pide sender/carrier porque es la reputación de
-      // transportista la que importa al elegir una oferta (MOVO-17/23).
+      // cuenta. Las calificaciones como `receiver` cuentan en `asSender` (lado cliente,
+      // mismas categorías), así el puntaje de la pestaña "Como emisor" coincide con sus reseñas.
       const global = computeReputationScore(ratings, params);
-      const senderRatings = ratings.filter((r) => r.role === RatingRole.sender);
+      const senderRatings = ratings.filter((r) => PROFILE_SENDER_RATING_ROLES.includes(r.role));
       const carrierRatings = ratings.filter((r) => r.role === RatingRole.carrier);
       const asSender = computeReputationScore(senderRatings, params);
       const asCarrier = computeReputationScore(carrierRatings, params);

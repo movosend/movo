@@ -17,6 +17,7 @@ import {
   shipmentLifecycleStage,
   shipmentPendingStepLabel,
   shouldShowEventReason,
+  isDisputeResolution,
   shipmentStatusLabel,
   shipmentStatusTone,
   pickupLocalityLabel,
@@ -35,7 +36,7 @@ describe("shipmentStatusLabel", () => {
     expect(shipmentStatusLabel(ShipmentStatus.AWAITING_RECEIVER_CONFIRMATION)).toBe("Esperando receptor");
     expect(shipmentStatusLabel(ShipmentStatus.REJECTED_BY_RECEIVER)).toBe("Rechazado");
     expect(shipmentStatusLabel(ShipmentStatus.ASSIGNMENT_PENDING)).toBe("Asignado");
-    expect(shipmentStatusLabel(ShipmentStatus.ASSIGNED)).toBe("Asignado");
+    expect(shipmentStatusLabel(ShipmentStatus.ASSIGNED)).toBe("Por retirar");
   });
 
   it("MOVO-208: traduce los estados nuevos (assigned_unfunded/completed)", () => {
@@ -222,6 +223,16 @@ describe("shipmentEventTitle", () => {
     expect(shipmentEventTitle(ShipmentStatus.COMPLETED, ShipmentStatus.DELIVERED)).toBe(
       "Pago liberado, envío cerrado",
     );
+  });
+
+  it("DD-056: la salida de una disputa es \"Disputa resuelta\", no un pago liberado ni una cancelación", () => {
+    expect(shipmentEventTitle(ShipmentStatus.COMPLETED, ShipmentStatus.DISPUTED)).toBe("Disputa resuelta");
+    expect(shipmentEventTitle(ShipmentStatus.CANCELLED, ShipmentStatus.DISPUTED, { isSender: true, isActor: true })).toBe(
+      "Disputa resuelta",
+    );
+    expect(isDisputeResolution(ShipmentStatus.COMPLETED, ShipmentStatus.DISPUTED)).toBe(true);
+    expect(isDisputeResolution(ShipmentStatus.COMPLETED, ShipmentStatus.DELIVERED)).toBe(false);
+    expect(isDisputeResolution(ShipmentStatus.DISPUTED, ShipmentStatus.COMPLETED)).toBe(false);
   });
 
   it("personaliza con el nombre del receptor cuando está disponible", () => {
@@ -599,6 +610,13 @@ describe("aceptación de una oferta en la línea de tiempo", () => {
     );
   });
 
+  it("en efectivo, published -> assigned es la aceptación de la oferta, no un pago reservado (MOVO-37)", () => {
+    expect(shipmentEventTitle(ShipmentStatus.ASSIGNED, ShipmentStatus.PUBLISHED, { isCarrier: true })).toBe(
+      "El emisor aceptó tu oferta",
+    );
+    expect(shipmentEventDetail(ShipmentStatus.ASSIGNED, ShipmentStatus.PUBLISHED)).toBe("Se paga en efectivo al retirar");
+  });
+
   it("pasar a assigned es la reserva del pago, no la asignación", () => {
     expect(shipmentEventTitle(ShipmentStatus.ASSIGNED, ShipmentStatus.ASSIGNMENT_PENDING)).toBe("Pago reservado");
     expect(shipmentPendingStepLabel(ShipmentStatus.ASSIGNED)).toBe("Reserva del pago");
@@ -609,10 +627,38 @@ describe("aceptación de una oferta en la línea de tiempo", () => {
     expect(shouldShowEventReason(ShipmentStatus.REJECTED_BY_RECEIVER)).toBe(true);
     expect(shouldShowEventReason(ShipmentStatus.ASSIGNMENT_PENDING)).toBe(false);
     expect(shouldShowEventReason(ShipmentStatus.IN_TRANSIT)).toBe(false);
+    // La resolución de una disputa muestra el resultado por rol, no el motivo crudo.
+    expect(shouldShowEventReason(ShipmentStatus.CANCELLED, ShipmentStatus.DISPUTED)).toBe(false);
   });
 });
 
 describe("shipmentDetailCta (MOVO-194)", () => {
+  describe("DD-061: retiro con viaje iniciado", () => {
+    const withTrip = (carrierTripActive?: boolean) => ({ carrierTripActive });
+
+    it("sin viaje iniciado, el transportista ve 'Iniciar viaje'", () => {
+      expect(shipmentDetailCta("carrier", ShipmentStatus.ASSIGNED, "s1", withTrip(false))).toEqual({
+        kind: "action",
+        label: "Iniciar viaje",
+        path: "/(app)/carrier/trips",
+        icon: "package",
+      });
+    });
+
+    it("sin viaje iniciado, el emisor no ve el QR sino un aviso", () => {
+      expect(shipmentDetailCta("sender", ShipmentStatus.ASSIGNED, "s1", withTrip(false))?.kind).toBe("info");
+    });
+
+    it("con viaje iniciado, o sin el dato (Home), sigue el retiro", () => {
+      expect(shipmentDetailCta("carrier", ShipmentStatus.ASSIGNED, "s1", withTrip(true))).toMatchObject({ label: "Retirar paquete" });
+      expect(shipmentDetailCta("carrier", ShipmentStatus.ASSIGNED, "s1", withTrip())).toMatchObject({ label: "Retirar paquete" });
+    });
+
+    it("no toca la entrega: en in_transit el dato no cambia nada", () => {
+      expect(shipmentDetailCta("carrier", ShipmentStatus.IN_TRANSIT, "s1", withTrip(false))).toMatchObject({ label: "Entregar paquete" });
+    });
+  });
+
   it("un usuario sin rol en el envío no tiene CTA", () => {
     expect(shipmentDetailCta(null, ShipmentStatus.ASSIGNED, "s1")).toBeNull();
   });

@@ -46,13 +46,16 @@ export type {
   AdminCandidate,
   AdminSummary,
 } from "./types/user";
-export { ShipmentStatus, PaymentMethod } from "./types/shipment";
+export { ShipmentStatus, PaymentMethod, RATING_BLOCK_REASONS } from "./types/shipment";
 export type {
   SharedHistory,
   ActiveShipmentStatus,
   ActiveShipmentCounterparty,
   ActiveShipmentSummary,
   RatingRole,
+  RatingBlockReason,
+  RatingEligibility,
+  ShipmentRatingEligibility,
   PendingRatingShipment,
 } from "./types/shipment";
 export { ACCOUNT_SANCTION_REASON_MAX_LENGTH, ACCOUNT_SANCTION_NOTE_MAX_LENGTH, accountRestrictionKey } from "./types/account-sanctions";
@@ -76,6 +79,9 @@ export type {
   ReputationBreakdown,
   ReputationCategoryScore,
   RecentRatingComment,
+  ShipmentPartyRole,
+  RecentRatingCommentsByRole,
+  ProfileRatingRole,
   MutualConnections,
   VehicleProfile,
 } from "./types/user-profile";
@@ -272,6 +278,7 @@ export {
   splitDisputeStake,
   minimumPartialCaptureArs,
 } from "./config/dispute-resolution";
+export { disputeResolutionEventReason } from "./config/dispute-resolution-reason";
 export type {
   DisputeResolvableStatus,
   DisputeAmountChoice,
@@ -280,6 +287,7 @@ export type {
 } from "./config/dispute-resolution";
 
 // legal (MOVO-228)
+export { MIN_RATINGS_FOR_ESTABLISHED_PROFILE } from "./config/reputation";
 export { LEGAL_DOCUMENT_VERSIONS } from "./config/legal";
 export type { LegalDocumentKind } from "./config/legal";
 
@@ -297,6 +305,7 @@ export {
   toArgentinaCalendarDateString,
   toArgentinaTimeOfDayString,
 } from "./utils/argentina-date";
+export { normalizePersonName, PERSON_NAME_FIELD_PATTERN } from "./utils/person-name";
 
 // notification preferences (MOVO-239)
 export {
@@ -326,7 +335,12 @@ export type {
 export { isValidTimeOfDay, isWithinQuietHours } from "./config/quiet-hours";
 
 // trip start (MOVO-277)
-export { canStartTripOn, tripStartAvailableOn } from "./config/trip-start";
+export {
+  TRIP_START_MAX_DAYS_EARLY,
+  TRIP_DEPARTURE_PAST_TOLERANCE_MS,
+  canStartTripOn,
+  tripStartAvailableOn,
+} from "./config/trip-start";
 export {
   PACKAGE_WEIGHT_KG_MIN,
   PACKAGE_WEIGHT_KG_STEP,
@@ -519,10 +533,19 @@ export {
   isReportPercentageMetric,
   reportExportSections,
   reportAppliesBand,
+  reportAppliesCity,
+  OPERATIONS_KPIS,
+  CANCELLATION_CAUSES,
+  OPERATIONS_UNKNOWN_CITY,
+  OPERATIONS_OTHER_CITIES,
+  OPERATIONS_CITY_ROWS,
+  OPERATIONS_CITY_MAX_LENGTH,
+  FINANCE_KPIS,
   reportRound,
   reportMedian,
   reportRate,
   isInReportRange,
+  reportRangeBounds,
   buildReportBody,
 } from "./types/admin-reports";
 export type {
@@ -589,6 +612,16 @@ export type {
   CaptureAmounts,
   CaptureLeakage,
   PricingReport,
+  OperationsKpi,
+  CancellationCause,
+  OperationsCityOption,
+  OperationsReport,
+  FinanceKpi,
+  FinanceAmount,
+  FinanceDebtSnapshot,
+  FinanceReport,
+  FinanceReportRow,
+  FinanceReportRowsResponse,
   AdminReportById,
   AdminReportQuery,
   ReportSource,
@@ -686,6 +719,33 @@ export type {
   AdminUserNames,
   AdminUserNameRef,
 } from "./types/admin-users";
+
+// admin: cola de revisión manual de KYC
+export {
+  ADMIN_KYC_REVIEW_DEFAULT_PAGE_SIZE,
+  ADMIN_KYC_REVIEW_MAX_PAGE_SIZE,
+  ADMIN_KYC_DECISION_REASON_MIN_LENGTH,
+  ADMIN_KYC_DECISION_REASON_MAX_LENGTH,
+  ADMIN_KYC_NAME_MAX_LENGTH,
+  KYC_DECISION_NAME_RULES,
+} from "./types/admin-kyc";
+export type {
+  AdminKycVerificationType,
+  AdminKycDecision,
+  AdminKycReviewRow,
+  AdminKycReviewPage,
+  AdminKycReviewHistoryItem,
+  AdminKycReviewDetail,
+  AdminKycDecisionRequest,
+  AdminKycDecisionResponse,
+  AdminKycEvidence,
+  AdminKycEvidenceImages,
+  AdminKycEvidenceDocument,
+  AdminKycEvidenceIp,
+  AdminKycEvidenceContact,
+  AdminKycEvidenceWarning,
+  AdminKycEvidenceReview,
+} from "./types/admin-kyc";
 
 // admin: bandeja de soporte (MOVO-323, backend MOVO-321/MOVO-322)
 export {
@@ -846,6 +906,8 @@ export type {
   DisputePhoto,
   DisputeStatement,
   DisputeDetail,
+  DisputeSummary,
+  ResolvedDisputeSummary,
   DisputePhotoUploadUrl,
   DisputeOutcome,
   DisputePaymentAction,
@@ -854,3 +916,10 @@ export type {
   ResolveDisputeResponse,
   DisputePartialCaptureFloor,
 } from "./types/dispute";
+export {
+  googleErrorDetail,
+  readGoogleErrorDetail,
+  type GoogleErrorBody,
+  type GoogleErrorDetail,
+  type ProviderLogger,
+} from "./utils/google-error";

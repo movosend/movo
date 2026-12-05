@@ -1155,7 +1155,7 @@ cuenta de día calendario argentino para su propia franja "de paso" client-side
 (`computeOnTripDetour`, sin backend que cruce el feed completo contra todos los
 viajes activos — ver más abajo) y la había reimplementado a mano. El cálculo puro se
 extrajo a `@movo/shared#toArgentinaCalendarDateString` (`(instant: Date | string) =>
-"YYYY-MM-DD"`, ver `shared/movo-shared/CLAUDE.md`); `toArgentinaCalendarDate` de este
+"YYYY-MM-DD"`, ver `shared/movo-shared/HISTORIAL.md`); `toArgentinaCalendarDate` de este
 servicio ahora es un wrapper de una línea sobre esa función compartida, solo
 reconstruye el `Date` anclado que necesita para comparar contra `@db.Date` en SQL.
 
@@ -2488,7 +2488,7 @@ Sub-issue de backend de MOVO-239/MOVO-240 (catálogo de push, separada de la mob
 MOVO-246). Los ~13 call sites de `sendPush` existentes (envíos/ofertas/viajes/
 calificaciones) pasan a usar el copy/categoría centralizados de `@movo/shared`
 (`renderNotificationTrigger`/`notificationTriggerCategory`, ver
-`shared/movo-shared/CLAUDE.md`) — `category` pasa a un campo obligatorio de
+`shared/movo-shared/HISTORIAL.md`) — `category` pasa a un campo obligatorio de
 `SendPushNotificationInput`, el enforcement real (toggle maestro/categoría/horario de
 silencio) vive del lado de `movo-svc-users`.
 
@@ -3990,3 +3990,83 @@ Mensajes señalados: ventana móvil de 7 días, porque ni un mensaje moderado ni
 - **`Shipment.distanceKm` y `quoteBreakdown`**, migración `20261102130000`: la distancia se completa con la estimación de pricing en los envíos existentes; el desglose no se puede reconstruir. `quoteShipment` siempre pide el desglose y la cotización congelada lo guarda en Redis.
 - **Fecha de publicación**: el primer evento a `published`, no `created_at`, porque el envío puede esperar antes al receptor. Un envío sin eventos no aparece en estos reportes.
 - **`activeCarriers` con tramo** cuenta solo ofertas a envíos de ese tramo: un viaje no tiene distancia de envío.
+
+### Fixes de la prueba del 04/11 — fechas, retiro con viaje iniciado y distancia (DD-060, DD-061, DD-062)
+
+- **Fechas** (DD-060): `createShipment` rechaza solo la franja terminada; `isWithinOfferDateRange` admite desde hoy; `OFFER_PICKUP_WINDOW_IN_PAST` al crear y editar una oferta que nacería vencida; `tripDepartureOnPickupDay` reemplaza a `tripDepartureFitsPickupWindow` y el feed de recomendados filtra solo por `pickup_date`; `canStartTripOn` admite 3 días antes de la salida.
+- **Retiro** (DD-061): `assertCarrierTripStarted` en `handshake.service.ts`, en `generate` y `confirm`. `HANDSHAKE_TRIP_NOT_STARTED`.
+- **Distancia** (DD-062): la lógica no cambia, porque ya comparaba las dos partes. Un rechazo ahora deja un `warn` con la distancia: el código de error no queda en el log de la request y sin esto no se podía diagnosticar.
+- **Panel**: el `label` de los pines del seguimiento es la dirección, y las filas de disputas exponen `pickupAddress`.
+- Pendiente: el barrido de no-retiro sigue fallando con `PAYMENT_PROVIDER_ERROR` en tres envíos de dev del 25/10, dos de ellos todavía `assigned`.
+
+### Feedback de TestFlight build 17 — viaje sin paquetes y errores de Routes
+
+- **Viaje en curso vacío**: `updateStatus` anota los viajes de la oferta aceptada y, al cancelarse el envío o bajarse el transportista, expira en la misma transacción los que quedan `active` sin paquetes vivos (`expireEmptyActiveTrips` en `trip-repository.ts`, mismo `where` que el barrido, que queda como red). Destino `expired` por DD-029/DD-032; un `declared` sigue a cargo de `cancelOverdueDeclared`.
+- **Routes**: `google-routes-provider.ts` recibe `app.log` y loguea `google_routes_error` con el status y el mensaje de Google (mismo helper que `svc-users`).
+- Pendiente: el envío del "Ventana vencida" del feedback (`16d2352c…`, retiro del 25/10) es uno de los `assigned` que el barrido de no-retiro no puede cancelar porque falla la liberación del hold en MP.
+### Feedback de TestFlight build 17 — reseñas recientes por rol
+
+`GET /internal/users/:id/ratings/recent` acepta `role`, una lista separada por comas de roles del calificado (`sender,receiver`), y `listRecentByRateePaginated` la filtra. Sin él devuelve todas, como antes. `GET /internal/users/:id/ratings/recent-by-role` devuelve en una llamada las últimas generales y las de cada pestaña del perfil (la de emisor suma las de receptor, `PROFILE_SENDER_RATING_ROLES`, DD-063), para que `GET /users/:id` no haga tres pedidos. El desglose `asSender` de `getReputationSummary` usa los mismos roles (las categorías de receptor son las de emisor), así el puntaje y el conteo de la pestaña coinciden con sus reseñas; también lo ven los consumidores de la reputación del emisor (`shipments.routes.ts`).
+- El viaje que se vence en la misma transacción viaja en `ShipmentStatusChangedEvent.expiredTripIds` y `realtime.ts` lo loguea como `trip_auto_expired` (`reason: last_shipment_released`), igual que el barrido. `google-error.ts` pasó a `@movo/shared`.
+
+### Feedback de TestFlight build 18 — viaje `declared` vencido con sus paquetes terminados
+
+`completeFinishedDeclared` (`trip-repository.ts`), paso `complete_finished_declared` del sweep: pasa a `completed` un viaje `declared` con la salida vencida y todas sus ofertas aceptadas no canceladas en `TRIP_FINISHED_SHIPMENT_STATUSES`, con el compare-and-swap de `retireDeclaredTrip` (log `trip_auto_completed`, `reason: "declared_packages_finished"`). `cancelOverdueDeclared` no lo cubría porque `ACCEPTED_OFFER_FILTER` solo descarta los `cancelled`. Pendiente: cerrar el viaje en la misma transacción del cambio forzado de estado desde el panel (DD-055), que hoy espera a que venza la salida.
+
+### MOVO-357 — rumbo del transportista en `my-route`
+
+`GET /shipments/my-route` acepta `heading` (entero de 0 a 359, opcional). Llega a `carrier-route-polyline-store.ts` y de ahí a Google Routes como `origin.location.heading` (`originHeading` en `RouteInput`). Sin rumbo, Google podía arrancar la línea en la dirección contraria a la que iba el auto y volver con una vuelta en U, que en "Mi ruta" se veía como un triángulo. El rumbo no entra en la clave del cache (como el origen) y no va al optimizador. La línea queda marcada según se haya armado con rumbo o sin él (`:heading`). El primer pedido con rumbo sobre una armada sin él la rearma una sola vez, desde la posición de ese pedido, y si el proveedor falla devuelve la anterior. El mobile manda ese pedido apenas tiene el primer rumbo de la visita. Es como mucho una llamada a Google más por orden de paradas. `getMyRoute` pasa a recibir `{ tripId, callerRoles, heading }`. Fuera de alcance: recalcular la línea si el auto se desvía (sigue la cache de 2 h por orden de paradas).
+
+### MOVO-354 — `raterRole` en las reseñas recientes del perfil
+
+`GET /internal/users/:id/ratings/recent` y `recent-by-role` suman `raterRole` (`sender`/`carrier`/`receiver`, `null` si el envío ya no ubica a quien calificó): el rol que tenía quien calificó en ese envío, que la tabla `Rating` no guarda (solo guarda el del calificado). Se calcula al leer, con una consulta por las partes de los envíos de la página (`listRecentByRateePaginated`, tipo `RatingWithRaterRole`), sin migración ni cambio en la escritura. Solo lo usa el perfil: el resto de las respuestas de `Rating` no cambia.
+
+### MOVO-354 (review de PR #341) — `ratings.rater_role` persistido
+
+`Rating.raterRole` (columna nullable `rater_role`) se guarda al crear la calificación (`ratings.service.ts`), en vez de inferirse en cada lectura de las partes actuales del envío: una transferencia de receptor (DD-038) ya no hace perder la insignia, y `listRecentByRateePaginated` dejó de consultar `shipment` (antes 3 consultas extra por carga de perfil). La migración `20261113120000_rating_rater_role` rellena las filas existentes con la precedencia sender → carrier → receiver; si una misma persona es emisor y receptor, queda `sender`. `MIN_RATINGS_FOR_ESTABLISHED_PROFILE` pasó a `@movo/shared` (`config/reputation.ts`) para que el mobile avise cuántas calificaciones faltan.
+### MOVO-359 — Ruta del transportista al punto de retiro (`approachRoute`)
+
+`GET /shipments/:id/tracking` suma `approachRoute` (polyline de Routes API, del vehículo al retiro) con el envío `assigned`, el viaje `active` y una posición reciente en Redis (la misma ventana `TRACKING_SIGNAL_LOST_SECONDS`); en otro caso `null`. Solo se calcula para el emisor (`opts.approachRoute` de `createAdminTrackingService`, según `callerId === senderId` en la ruta): ni el panel ni el receptor lo reciben ni suman llamadas al proveedor. Con otro retiro pendiente (`assigned`) en el mismo viaje (`pendingPickupShipmentIds` de `findTrackingContext`) tampoco se pide: no se sabe el orden de los retiros y la línea sería falsa. Se calcula en el mismo `Promise.all` que la planificada y la traza. El store de la ruta al retiro loguea con su propio tag (`approach_route_*`) y `PlannedRouteStore` suma una línea `<tag>_provider_call` por cada llamada real al proveedor, para medir el gasto. El origen se mueve con el vehículo, así que no sirve la clave exacta de la ruta planificada: `createApproachRouteStore` reusa `createPlannedRouteStore` con clave por celda de ~110 m (3 decimales) y 2 min de vida; la ruta de una celda se reusa aunque su origen quede a unas decenas de metros, el móvil la recorta desde la posición real. Tipo en `@movo/shared` (`approachRoute?`, opcional) y declarado en `positions.schema.ts` (fast-json-stringify descarta lo no declarado). Segunda vuelta del review: un tope por envío en el backend (`callBudget` de `createPlannedRouteStore`, solo en la ruta al retiro): 5 llamadas reales al proveedor cada 10 min (`approach_route:budget:<envío>:<ventana>`, ventana fija en la clave para que un `expire` fallido no bloquee para siempre); pasado el tope devuelve la última ruta del envío (`approach_route:last:<envío>`) o `null` y loguea `approach_route_budget_exceeded`. Con Redis caído no hay tope y queda el límite del móvil. El campo va ausente cuando no corresponde pedirla (otro retiro pendiente, fuera de `assigned`, viaje sin iniciar) y `null` cuando corresponde pero no se pudo, para que el móvil no conserve una línea que ya es falsa. Limitaciones: la posición de Redis no guarda rumbo (el tope acota el bucle de renovaciones que eso puede causar, no lo evita), así que Google puede arrancar la ruta en sentido contrario al del auto (MOVO-357 lo resolvió para "Mi ruta" con `originHeading`); y el test de integración de `/tracking` con `approachRoute` no se corrió localmente (sin Postgres), queda para CI. Despliegue: el backend antes del build del móvil; sin él, el móvil dibuja la ruta entera como antes.
+
+### Feedback de TestFlight — `tripStarted` en los envíos activos
+
+`GET /shipments/sending|transporting|receiving` suma `tripStarted`: el viaje de la oferta aceptada está `active` (`listActiveShipments` en `shipments.service.ts`, un `tripRepository.findById` por viaje distinto; si falla, `false` y warn `active_shipment_trip_lookup_failed`). Con él, el emisor y el receptor de un envío `assigned` ven "ya salió a retirar" en vez de "todavía no salió". El push de "viaje iniciado" ya existía (`dispatchTripStartedPushes`) y no cambia: como DD-061 exige el viaje iniciado para retirar, al iniciarlo llega a todos los emisores y receptores del viaje.
+
+
+### Feedback de TestFlight — el viaje se completa al disputarse su último paquete
+
+`updateStatus` (`shipment-repository.ts`) completa en la misma transacción los viajes `active` cuyo último paquete abierto pasa a `disputed` o `completed` (`completeFinishedActiveTrips` en `trip-repository.ts`, mismo `where` que el barrido `completeFinishedActive`, que queda como red). Antes el viaje seguía `active` hasta la próxima corrida (cada 15 min) y la app mostraba "Estoy transportando" con un envío en disputa. Es el mismo criterio que la cancelación (`expireEmptyActiveTrips`); el evento suma `completedTripIds` y se loguea `trip_auto_completed` con `reason: last_shipment_finished`. La entrega por handshake (`delivered`) no se tocó: sigue cerrando el viaje por el barrido.
+
+### Feedback de TestFlight — paquetes en disputa y su motivo en las respuestas del transportista
+
+`GET /trips` y `GET /trips/:id` suman `disputedPackagesCount` (la app no cuenta un paquete en disputa como llevado). El detalle del viaje (`packages[].dispute`), `GET /shipments/:id` (`dispute`, solo para las partes) y `GET /offers/mine` (`shipment.dispute`, solo en una aceptada) suman el `DisputeSummary` de la disputa sin resolver (`open` o `resolving`), con `findUnresolvedDisputeSummaries` (`dispute-repository.ts`, una consulta por lote). El motivo no se expone a un transportista que evalúa el envío ni a una oferta que perdió.
+
+### Review de PR #343 — un solo schema del `DisputeSummary`
+
+`disputeSummaryResponse` vive en `src/modules/disputes/dispute-summary-response.ts`, con los motivos derivados de `Object.values(DisputeReason)`, y lo importan `trips.schema.ts`, `shipments.schema.ts` y `offers.schema.ts` (antes copiado en los tres, con los motivos a mano). Va en un archivo propio y no en un `*.schema.ts` para no romper la regla de que esos schemas no importan unos de otros.
+
+### MOVO-35 — Operación: publicados, cancelaciones por causa y oferta/demanda por ciudad (DD-059)
+
+`GET /internal/admin/reports/operations` (`admin-reports.routes.ts`, `operationsFacts` en `admin-reports-repository.ts`, cálculo en `domain/operations-report.ts`) con `city` opcional (ciudad del retiro). La causa de cada cancelación sale del evento `-> cancelled` (`domain/cancellation-cause.ts`), sin leer el texto del motivo. La oferta/demanda usa la foto del pricing al publicar y no recalcula `countAvailableCarriersNear`, que mide el momento de la consulta. Para eso `quoteShipment` devuelve el `DemandContext` que contó, que viaja en la cotización congelada y se guarda en `demand_published_shipments`/`demand_available_carriers` (migración `20261114120000`, sin backfill: los envíos anteriores solo tienen el `demandRatio` del desglose). `cities` ignora el filtro: es la lista del selector del panel.
+
+### Review de PR #342 — Operación: sanción estructurada, demanda y ciudades que cayeron a cero
+
+`ShipmentEvent.sanctionWithdrawal` (columna `sanction_withdrawal`, en la misma migración `20261114120000`, con backfill por el motivo exacto del propio emisor): la marca `cancelShipment` solo cuando lo llama `sanction-effects` (`admin-internal.routes.ts`), y `cancellationCauseOf` ya no compara el texto del motivo, que el emisor escribe libre. Un envío cotizado sin conteo de demanda tiene `highDemand = null` en el reporte (pricing manda `false`, que no es una medición), así los tres indicadores de demanda miden la misma población; se lee `demand_published_shipments` para distinguirlo. El desglose por ciudad conserva las que solo publicaron en el período anterior. `boundsOf`/`round2` del repositorio pasaron a `reportRangeBounds`/`reportRound` de `@movo/shared`.
+
+### Fix de MOVO-314 — Reuso de viaje con la salida ya pasada
+
+`offer-repository.ts#acceptOffer` toma como candidatos los viajes `declared` del transportista con salida futura y, con
+la salida pasada, los que todavía deben un paquete (`PENDING_PACKAGE_OFFER_FILTER` de `trip-repository.ts`). Sin lo
+segundo, aceptar con la ventana de retiro abierta (viaje auto-creado con salida en "ahora") armaba un viaje por paquete.
+Un vencido vacío o con sus paquetes terminados no se reutiliza: lo cierran `cancelOverdueDeclared`/`completeFinishedDeclared`,
+cuyo `NOT EXISTS` no ve una aceptación concurrente. La fecha se decide solo en `pickReusableTrip`, con la salida ya
+ajustada a "ahora" (la del viaje que se crearía), así que pasada la medianoche compara contra el día nuevo. El viaje
+reutilizado no amplía su origen ni su destino.
+
+### PR #345 — Elegibilidad para calificar (`GET /shipments/:id/ratings/eligibility`)
+
+La regla de quién puede calificar (disputa activa o resuelta, no-retiro, ventana de 72 h) pasó a `checkRatingWrite` (`ratings.service.ts`), que devuelve el bloqueo con su motivo (`RatingBlockReason`) o hasta cuándo se puede escribir, en vez de tirar. El alta y la edición lo convierten en el mismo `ApiError` de antes, y `getRatingEligibility` lo evalúa para cada contraparte del caller (`ratingCounterparties`: el transportista califica a emisor y receptor) y devuelve `{ counterparties: [{ rateeId, rateeRole, canRate, reason, windowEndsAt }] }`: una regla futura que distinga al calificado (DD-063) no diverge entre filas. El `enum` del schema sale de `RATING_BLOCK_REASONS`. Sin cambios en la regla; `GET /pending-ratings` sigue sin mirar las disputas resueltas (el mobile no lo usa).
+
+### MOVO-363 — Resultado de la disputa resuelta y `archivesAt` del chat
+
+`GET /shipments/:id` suma `resolvedDisputes` (`findResolvedDisputeSummaries`, de la más vieja a la más nueva), solo para las partes. Va aparte de `dispute`, que sigue significando "hay una disputa sin resolver": el mobile lee `shipment.dispute` en varias pantallas con ese sentido. `GET /shipments/:id/chat/messages` suma `archivesAt` (`chatArchiveInstant`, `null` sin `deliveredAt`): dato defensivo para que la app no prometa un archivo sin fecha. Con el backend actual no se da, porque la resolución a favor del transportista pone `deliveredAt` (MOVO-337) y a favor del emisor cierra el chat; si MOVO-365 decide que un no-retiro no lleva `deliveredAt`, el campo pasa a usarse. La lista de chats no lo trae: su copy de solo lectura no lo usa. Sin cambios de migración.

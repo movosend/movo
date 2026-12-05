@@ -70,8 +70,8 @@ describe("POST /trips/:id/start (MOVO-277)", () => {
     await app.db.$executeRawUnsafe("TRUNCATE TABLE shipments.shipments RESTART IDENTITY CASCADE");
   });
 
-  it("responde 409 TRIP_START_TOO_EARLY con la salida en un día futuro y el viaje sigue declared", async () => {
-    const trip = await tripRepo.create(tripInput({ departureAt: new Date(Date.now() + 2 * DAY_MS) }));
+  it("responde 409 TRIP_START_TOO_EARLY a más de 3 días de la salida y el viaje sigue declared", async () => {
+    const trip = await tripRepo.create(tripInput({ departureAt: new Date(Date.now() + 4 * DAY_MS) }));
     await attachAcceptedPackage(app.db, trip);
 
     const res = await start(trip.id, trip.carrierId);
@@ -79,6 +79,15 @@ describe("POST /trips/:id/start (MOVO-277)", () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe("TRIP_START_TOO_EARLY");
     expect((await tripRepo.findById(trip.id))?.status).toBe(TripStatus.DECLARED);
+  });
+
+  it("DD-060: permite iniciar 3 días antes de la salida", async () => {
+    const trip = await tripRepo.create(tripInput({ departureAt: new Date(Date.now() + 3 * DAY_MS) }));
+    await attachAcceptedPackage(app.db, trip);
+
+    const res = await start(trip.id, trip.carrierId);
+
+    expect(res.statusCode).toBe(200);
   });
 
   it("permite iniciar con la salida ya pasada", async () => {
@@ -143,6 +152,22 @@ describe("POST /trips/:id/start (MOVO-277)", () => {
     );
     // Invariante: cada paquete ejecutable que cuenta la card aparece en la ruta, y nada más.
     expect([...stopShipmentIds]).toEqual([executable.shipmentId]);
+  });
+
+  it("GET /trips (historial) y GET /trips/:id cuentan aparte los paquetes en disputa", async () => {
+    const trip = await tripRepo.create(tripInput());
+    await attachAcceptedPackage(app.db, trip, ShipmentStatus.DELIVERED);
+    await attachAcceptedPackage(app.db, trip, ShipmentStatus.DISPUTED);
+    await app.db.trip.update({ where: { id: trip.id }, data: { status: TripStatus.COMPLETED } });
+    const headers = { "x-user-id": trip.carrierId, "x-user-roles": "carrier" };
+    profiles[trip.carrierId] = fakePublicProfile({ id: trip.carrierId, isVerified: true });
+
+    const list = await app.inject({ method: "GET", url: "/trips?scope=history", headers });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items[0]).toMatchObject({ acceptedPackagesCount: 2, disputedPackagesCount: 1, executablePackagesCount: 0 });
+
+    const detail = await app.inject({ method: "GET", url: `/trips/${trip.id}`, headers });
+    expect(detail.json()).toMatchObject({ acceptedPackagesCount: 2, disputedPackagesCount: 1 });
   });
 
   it("el Swagger generado documenta executablePackagesCount en GET /trips y GET /trips/:id", () => {

@@ -121,9 +121,10 @@ interface SearchRow {
 
 /**
  * Condición de cada criterio del buscador y el `matchedBy` resultante. Sin `q` ninguno aplica y
- * se listan todas las cuentas (incluidas las dadas de baja).
+ * se listan todas las cuentas (incluidas las dadas de baja). Espera la tabla de usuarios con el alias `u`; también la
+ * usa la cola de KYC del panel.
  */
-function buildMatchExpression(rawQuery: string): Prisma.Sql | null {
+export function buildMatchExpression(rawQuery: string): Prisma.Sql | null {
   const query = rawQuery.trim().replace(/\s+/g, " ");
   if (!query) return null;
 
@@ -162,7 +163,8 @@ const MATCH_ORDER = Prisma.sql`CASE m.matched_by WHEN 'name' THEN 0 WHEN 'email'
 function toListItem(row: SearchRow): AdminUserListItem {
   return {
     id: row.id,
-    fullName: fullName({ firstName: row.first_name, lastName: row.last_name }),
+    // Una cuenta que todavía no tiene el nombre del documento se ve por su email, no como una fila en blanco.
+    fullName: fullName({ firstName: row.first_name, lastName: row.last_name }) || row.email,
     email: row.email,
     phone: row.phone,
     dni: row.dni,
@@ -283,7 +285,7 @@ export function createAdminUsersService(deps: AdminUsersServiceDeps) {
         id: user.id,
         firstName: user.firstName,
         lastName: user.lastName,
-        fullName: fullName(user),
+        fullName: fullName(user) || user.email,
         email: user.email,
         emailVerified: user.emailVerified,
         phone: user.phone,

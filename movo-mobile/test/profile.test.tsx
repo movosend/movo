@@ -353,12 +353,13 @@ describe("ProfileScreen", () => {
       },
     });
 
-    const { getByText, getByTestId } = await render(<ProfileScreen />);
+    const { getByText, getByTestId, queryByText } = await render(<ProfileScreen />);
 
     expect(getByTestId("profile-activity-card-reputation")).toBeTruthy();
-    expect(getByText("Como emisor")).toBeTruthy();
-    expect(getByText("Como transportista")).toBeTruthy();
-    expect(getByText("Perfil nuevo")).toBeTruthy();
+    expect(getByText("Como Emisor o Receptor")).toBeTruthy();
+    expect(getByText("Como Transportista")).toBeTruthy();
+    // El perfil entero no es nuevo: la pestaña de transportista sin calificaciones suficientes no muestra el badge (MOVO-354).
+    expect(queryByText("Perfil nuevo")).toBeNull();
     expect(getByText("Todo perfecto")).toBeTruthy();
   });
 
@@ -445,6 +446,7 @@ describe("ProfileScreen", () => {
     const { getByTestId } = await render(<ProfileScreen />);
     fireEvent.press(getByTestId("profile-activity-card-view-all"));
 
+    // Abre todas las calificaciones, sin filtrar por la pestaña elegida (MOVO-354).
     expect(router.push).toHaveBeenCalledWith("/profile/ratings");
   });
 
@@ -469,6 +471,19 @@ describe("ProfileScreen", () => {
     const { getByTestId } = await render(<ProfileScreen />);
     expect(getByTestId("profile-avatar-button")).toBeTruthy();
     expect(getByTestId("profile-avatar")).toBeTruthy();
+  });
+  it("tirar hacia abajo vuelve a pedir el perfil y la reputación (feedback de TestFlight, build 17)", async () => {
+    const refetchReputation = jest.fn().mockResolvedValue(undefined);
+    mockRefetch.mockResolvedValue(undefined);
+    mockUseMyProfile.mockReturnValue({ isLoading: false, isError: false, data: baseProfile(), refetch: mockRefetch });
+    mockUsePublicProfile.mockReturnValue({ data: undefined, isLoading: false, isError: false, refetch: refetchReputation });
+
+    const { getByTestId } = await render(<ProfileScreen />);
+    const { refreshControl } = getByTestId("profile-screen-content").props;
+    await refreshControl.props.onRefresh();
+
+    expect(mockRefetch).toHaveBeenCalled();
+    expect(refetchReputation).toHaveBeenCalled();
   });
 });
 

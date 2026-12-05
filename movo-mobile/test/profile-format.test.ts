@@ -1,4 +1,8 @@
 import {
+  filterRatingsByRaterName,
+  formatRaterRole,
+  hasSenderSide,
+  ratingCommentsForRole,
   capitalizeName,
   formatGreetingDateLabel,
   formatMemberSince,
@@ -102,10 +106,16 @@ describe("profile-format", () => {
       ["   ", ""],
       ["martina zurita", "Martina Zurita"],
       ["MARTINA ZURITA", "Martina Zurita"],
-      ["MaRtInA zUrItA", "Martina Zurita"],
+      ["Julia Del Valle", "Julia Del Valle"],
+      ["Pérez de la Cruz", "Pérez de la Cruz"],
+      ["JULIA DEL VALLE", "Julia del Valle"],
+      ["juan Pérez", "Juan Pérez"],
+      ["MARÍA gonzález", "María González"],
+      ["juan perez de la cruz", "Juan Perez de la Cruz"],
       ["  martina   zurita  ", "Martina Zurita"],
       ["josé maría pérez", "José María Pérez"],
       ["ana-maria lópez", "Ana-Maria López"],
+      ["PÉREZ DE LA CRUZ", "Pérez de la Cruz"],
     ])("capitalizeName(%p) === %p", (input, expected) => {
       expect(capitalizeName(input)).toBe(expected);
     });
@@ -141,5 +151,63 @@ describe("formatMemberSince", () => {
   it("sin fecha o con una fecha inválida no muestra nada", () => {
     expect(formatMemberSince(null, now)).toBeNull();
     expect(formatMemberSince("no-es-una-fecha", now)).toBeNull();
+  });
+});
+
+describe("ratingCommentsForRole", () => {
+  const c = (id: string) => ({ id, raterId: "u", raterName: "U", score: 4, comment: null, createdAt: "2026-11-01T00:00:00.000Z" });
+
+  it("usa las separadas por rol cuando el backend las manda", () => {
+    const profile = { recentRatingComments: [c("a"), c("b")], recentRatingCommentsByRole: { asCarrier: [c("a")], asSender: [c("b")] } };
+    expect(ratingCommentsForRole(profile, "carrier").map((x) => x.id)).toEqual(["a"]);
+    expect(ratingCommentsForRole(profile, "sender").map((x) => x.id)).toEqual(["b"]);
+  });
+
+  it("con un backend anterior cae a la lista general", () => {
+    expect(ratingCommentsForRole({ recentRatingComments: [c("a")] }, "sender").map((x) => x.id)).toEqual(["a"]);
+  });
+});
+
+describe("hasSenderSide", () => {
+  const rep = (ratingCount: number) => ({ asSender: { ratingCount } });
+
+  it("con envíos hechos, sí", () => {
+    expect(hasSenderSide({ asSender: 2 })).toBe(true);
+  });
+
+  it("sin envíos pero con reseñas como emisor (incluye las de receptor), también", () => {
+    expect(hasSenderSide({ asSender: 0 }, rep(1))).toBe(true);
+  });
+
+  it("sin envíos ni reseñas, no", () => {
+    expect(hasSenderSide({ asSender: 0 }, rep(0))).toBe(false);
+    expect(hasSenderSide({ asSender: 0 })).toBe(false);
+  });
+});
+
+describe("filterRatingsByRaterName / formatRaterRole (MOVO-354)", () => {
+  const rows = [
+    { id: "1", raterId: "a", raterName: "Tomás Vergara", score: 5, comment: null, createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "2", raterId: "b", raterName: "Alena Ariza", score: 4, comment: null, createdAt: "2026-01-01T00:00:00.000Z" },
+  ];
+
+  it("filtra sin tildes ni mayúsculas, en cualquier parte del nombre", () => {
+    expect(filterRatingsByRaterName(rows, "tomas").map((r) => r.id)).toEqual(["1"]);
+    expect(filterRatingsByRaterName(rows, "ARIZA").map((r) => r.id)).toEqual(["2"]);
+    expect(filterRatingsByRaterName(rows, "ale").map((r) => r.id)).toEqual(["2"]);
+    expect(filterRatingsByRaterName(rows, "zzz")).toEqual([]);
+  });
+
+  it("una búsqueda vacía o de espacios devuelve todas", () => {
+    expect(filterRatingsByRaterName(rows, "")).toHaveLength(2);
+    expect(filterRatingsByRaterName(rows, "   ")).toHaveLength(2);
+  });
+
+  it("traduce el rol de quien calificó y no inventa uno si falta", () => {
+    expect(formatRaterRole("sender")).toBe("Emisor");
+    expect(formatRaterRole("carrier")).toBe("Transportista");
+    expect(formatRaterRole("receiver")).toBe("Receptor");
+    expect(formatRaterRole(null)).toBeNull();
+    expect(formatRaterRole(undefined)).toBeNull();
   });
 });

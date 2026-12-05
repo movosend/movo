@@ -72,7 +72,7 @@ jest.mock("../src/hooks/use-live-position", () => ({
   useLivePosition: () => ({ position: null, isStale: false }),
 }));
 jest.mock("../src/hooks/use-shipment-tracking", () => ({
-  useShipmentTracking: () => ({ data: undefined, trace: [], planned: [] }),
+  useShipmentTracking: () => ({ data: undefined, trace: [], planned: [], approach: [], refetch: jest.fn() }),
 }));
 
 jest.mock("../src/hooks/use-offers", () => ({
@@ -81,6 +81,7 @@ jest.mock("../src/hooks/use-offers", () => ({
 
 jest.mock("../src/hooks/use-ratings", () => ({
   useShipmentRatings: () => ({ data: [], refetch: jest.fn() }),
+  useRatingEligibility: () => ({ data: undefined, error: null, refetch: jest.fn() }),
   useCreateRating: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useUpdateRating: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
@@ -226,7 +227,7 @@ describe("ShipmentDetailScreen — chat del envío (MOVO-284)", () => {
   });
 
   it("entregado queda como solo lectura", async () => {
-    mockShipment({ carrierId: "carrier-1", status: ShipmentStatus.DELIVERED });
+    mockShipment({ carrierId: "carrier-1", status: ShipmentStatus.DELIVERED, deliveredAt: "2026-10-14T12:00:00.000Z" });
 
     const { getByTestId } = await render(<ShipmentDetailScreen />);
 
@@ -235,6 +236,14 @@ describe("ShipmentDetailScreen — chat del envío (MOVO-284)", () => {
     expect(getByTestId("shipment-detail-chat-readonly-copy")).toHaveTextContent(
       "El envío finalizó. El chat queda en solo lectura y se archiva en 24 h.",
     );
+  });
+
+  it("un envío terminado que nunca se entregó (no-retiro resuelto) no promete el archivo en 24 h (MOVO-363)", async () => {
+    mockShipment({ carrierId: "carrier-1", status: ShipmentStatus.COMPLETED, deliveredAt: null });
+
+    const { getByTestId } = await render(<ShipmentDetailScreen />);
+
+    expect(getByTestId("shipment-detail-chat-readonly-copy")).toHaveTextContent("El envío finalizó. El chat queda en solo lectura.");
   });
 
   it("sin transportista no hay chat", async () => {

@@ -679,8 +679,8 @@ describe("Envíos para el panel (Postgres) — MOVO-325", () => {
         shipmentStatus: "assigned",
         state: "not_started",
         reason: "awaiting_pickup",
-        origin: { lat: PICKUP.lat, lng: PICKUP.lng, label: "Córdoba" },
-        destination: { lat: DELIVERY.lat, lng: DELIVERY.lng, label: "Villa María" },
+        origin: { lat: PICKUP.lat, lng: PICKUP.lng, label: expect.stringContaining("Av. Colón 1234") },
+        destination: { lat: DELIVERY.lat, lng: DELIVERY.lng, label: expect.stringContaining("Bv. San Juan 500") },
         plannedRoute,
         trace: [],
         traceAvailable: false,
@@ -821,6 +821,27 @@ describe("Envíos para el panel (Postgres) — MOVO-325", () => {
           expect(body.trace).toHaveLength(3);
           expect(body.lastPosition).not.toBeNull();
         }
+      });
+
+      it("MOVO-359: antes del retiro, con el viaje iniciado, suma la ruta al retiro solo para el emisor (ni el receptor ni el panel)", async () => {
+        const shipment = await seedWithTrip(ShipmentStatus.ASSIGNED);
+        await setLastKnown(shipment.tripId, along(0.3), new Date());
+
+        const sender = await asUser(shipment.id, shipment.senderId);
+        expect(sender.statusCode).toBe(200);
+        expect(sender.json()).toMatchObject({ state: "not_started", reason: "awaiting_pickup", approachRoute: plannedRoute });
+
+        const receiver = await asUser(shipment.id, shipment.receiverId as string);
+        expect(receiver.statusCode).toBe(200);
+        expect("approachRoute" in receiver.json()).toBe(false);
+        expect("approachRoute" in (await tracking(shipment.id))).toBe(false);
+      });
+
+      it("MOVO-359: sin posición todavía, `approachRoute` es null", async () => {
+        const shipment = await seedWithTrip(ShipmentStatus.ASSIGNED);
+
+        const response = await asUser(shipment.id, shipment.senderId);
+        expect(response.json()).toMatchObject({ state: "not_started", approachRoute: null });
       });
 
       it("403 para quien no es parte del envío, 404 si no existe", async () => {

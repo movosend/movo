@@ -377,7 +377,7 @@ describe("TransportShipmentDetailScreen", () => {
         id: userId,
         fullName: userId === "user-1" ? "Pedro Yorlano" : "Lolo Yorlano",
         photoUrl: null,
-        isVerified: userId === "user-1",
+        isVerified: true,
         badges: [],
         transactionCounts: { asSender: 0, asCarrier: 0 },
         reputationScore: userId === "user-1" ? 4.9 : null,
@@ -398,16 +398,18 @@ describe("TransportShipmentDetailScreen", () => {
       refetch: jest.fn(),
     });
 
-    const { getByText } = await render(<TransportShipmentDetailScreen />);
+    const { getByText, queryByText, queryByTestId } = await render(<TransportShipmentDetailScreen />);
 
     expect(getByText(/Pedro Yorlano/)).toBeTruthy();
     expect(getByText("· emisor")).toBeTruthy();
     expect(getByText("Identidad verificada · 4,9 en 34 envíos")).toBeTruthy();
     expect(getByText(/Lolo Yorlano/)).toBeTruthy();
     expect(getByText("· recibe")).toBeTruthy();
-    // `PUBLISHED` implica que el receptor ya confirmó (esa es la transición que lo
-    // publica) -- `receiverConfirmationStatus` mapea a "confirmed" acá.
-    expect(getByText("Ya aceptó recibir el paquete")).toBeTruthy();
+    // Feedback de TestFlight build 18: el receptor verificado lleva el mismo badge que el
+    // emisor, sin el "Ya aceptó recibir el paquete" (redundante en un envío publicado).
+    expect(getByText("Identidad verificada")).toBeTruthy();
+    expect(queryByText("Ya aceptó recibir el paquete")).toBeNull();
+    expect(queryByTestId("transport-detail-cash-badge")).toBeNull();
   });
 
   describe("Acción de ofertar y retirar oferta (MOVO-149)", () => {
@@ -427,6 +429,49 @@ describe("TransportShipmentDetailScreen", () => {
       });
 
       expect(mockRouterPush).toHaveBeenCalledWith("/(app)/transport/shipment-1/offer");
+    });
+
+    it("con el envío ya entregado no dice 'Te eligieron' ni cuándo arranca el viaje", async () => {
+      mockUseShipment.mockReturnValue({
+        isLoading: false,
+        isError: false,
+        data: shipment({ carrierId: "carrier-me", status: ShipmentStatus.COMPLETED, suggestedPriceArs: 4500 }),
+        error: null,
+        refetch: jest.fn(),
+      });
+      mockMyOffers([]);
+
+      const { getByTestId } = await render(<TransportShipmentDetailScreen />);
+
+      expect(getByTestId("transport-assigned-to-me-card")).toHaveTextContent(/Entregaste este envío/);
+      expect(getByTestId("transport-assigned-to-me-card")).not.toHaveTextContent(/Te eligieron/);
+      expect(getByTestId("transport-assigned-to-me-detail")).not.toHaveTextContent(/El viaje arranca/);
+    });
+
+    it("con el envío en disputa no dice 'Te eligieron' ni que lo definís en la oferta", async () => {
+      mockUseShipment.mockReturnValue({
+        isLoading: false,
+        isError: false,
+        data: shipment({
+          carrierId: "carrier-me",
+          status: ShipmentStatus.DISPUTED,
+          suggestedPriceArs: 4500,
+          dispute: { id: "d1", reason: "damaged" as never, openedByRole: "sender" as const, openedAt: "2026-11-11T22:00:00.000Z" },
+        }),
+        error: null,
+        refetch: jest.fn(),
+      });
+      mockMyOffers([]);
+
+      const { getByTestId, getByText, queryByText } = await render(<TransportShipmentDetailScreen />);
+
+      expect(getByTestId("transport-assigned-to-me-card")).toHaveTextContent(/Este envío está en disputa/);
+      expect(getByTestId("transport-assigned-to-me-detail")).toHaveTextContent(/La abrió el emisor porque el paquete llegó dañado\./);
+      expect(getByTestId("transport-assigned-to-me-detail")).toHaveTextContent(/te va a avisar cuando se resuelva/);
+      expect(getByTestId("transport-assigned-to-me-detail")).not.toHaveTextContent(/retenido/);
+      expect(getByTestId("transport-assigned-to-me-detail")).not.toHaveTextContent(/El viaje arranca/);
+      expect(getByText("Sin horario fijo")).toBeTruthy();
+      expect(queryByText("Sin horario fijo · lo definís vos en la oferta")).toBeNull();
     });
 
     it("si ya me asignaron este envío (mi oferta fue aceptada), oculta 'Hacer una oferta' y 'Recibís aprox. si ofertás el sugerido', y muestra 'Te eligieron para este envío'", async () => {

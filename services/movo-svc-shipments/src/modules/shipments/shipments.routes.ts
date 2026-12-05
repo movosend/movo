@@ -23,6 +23,7 @@ import {
   PricingLogisticsClient,
 } from "../../adapters/pricing-logistics-client";
 import { createShipmentRepository } from "../../repositories/shipment-repository";
+import { findResolvedDisputeSummaries, findUnresolvedDisputeSummaries } from "../../repositories/dispute-repository";
 import { createOfferRepository } from "../../repositories/offer-repository";
 import { createPickupEvidenceRepository } from "../../repositories/pickup-evidence-repository";
 import { createTripRepository, TripRepository } from "../../repositories/trip-repository";
@@ -170,7 +171,7 @@ export default async function shipmentsRoutes(app: FastifyInstance, opts: Shipme
   const usersClient = opts.usersClient ?? createUsersClient(app.config);
   const paymentsClient = opts.paymentsClient ?? createAppPaymentsClient(app);
   const storageProvider = opts.storageProvider ?? createStorageProvider(app.config);
-  const routesProvider = opts.routesProvider ?? createRoutesProvider(app.config);
+  const routesProvider = opts.routesProvider ?? createRoutesProvider(app.config, app.log);
   const notificationsClient = opts.notificationsClient ?? createNotificationsClient(app.config);
   const pricingClient = opts.pricingClient ?? createPricingClient(app.config);
   const pricingLogisticsClient =
@@ -451,8 +452,13 @@ export default async function shipmentsRoutes(app: FastifyInstance, opts: Shipme
     async (request: FastifyRequest) => {
       const carrierId = requireUserIdFromHeader(request);
       const callerRoles = getUserRolesFromHeader(request);
-      const { lat, lng, tripId } = request.query as { lat: number; lng: number; tripId?: string };
-      return service.getMyRoute(carrierId, { lat, lng }, tripId, callerRoles);
+      const { lat, lng, tripId, heading } = request.query as {
+        lat: number;
+        lng: number;
+        tripId?: string;
+        heading?: number;
+      };
+      return service.getMyRoute(carrierId, { lat, lng }, { tripId, callerRoles, heading });
     }
   );
 
@@ -669,8 +675,9 @@ export default async function shipmentsRoutes(app: FastifyInstance, opts: Shipme
       const { id } = request.params as { id: string };
       const shipment = await service.getShipmentDetail(id, callerId, callerRoles);
       // MOVO-275: solo las partes del envío (no un transportista que lo está evaluando).
-      const [receiverTransfer, funding, acceptedOffer] = await Promise.all([
-        hasShipmentAccess(shipment, callerId, callerRoles)
+      const isParty = hasShipmentAccess(shipment, callerId, callerRoles);
+      const [receiverTransfer, funding, acceptedOffer, disputes, resolvedDisputes] = await Promise.all([
+        isParty
           ? receiverTransfersService.summaryForShipment(shipment, callerId)
           : Promise.resolve(null),
         fundingService.viewFor(shipment, callerId, {
@@ -680,9 +687,16 @@ export default async function shipmentsRoutes(app: FastifyInstance, opts: Shipme
         TRACKABLE_SHIPMENT_STATUSES.includes(shipment.status)
           ? repository.findAcceptedOfferTrip(shipment.id)
           : Promise.resolve(null),
+        // Por qué está en disputa, para las partes (el motivo no es para un transportista que lo evalúa).
+        shipment.status === ShipmentStatus.DISPUTED && isParty
+          ? findUnresolvedDisputeSummaries(app.db, [shipment.id])
+          : Promise.resolve(null),
+        // MOVO-363: las ya resueltas, para decir quién la abrió, por qué y a favor de quién se resolvió.
+        isParty ? findResolvedDisputeSummaries(app.db, shipment.id) : Promise.resolve([]),
       ]);
       const carrierTripActive = acceptedOffer?.trip?.status === TripStatus.ACTIVE;
-      return { ...toShipmentDto(shipment), receiverTransfer, funding, carrierTripActive };
+      const dispute = disputes?.get(shipment.id) ?? null;
+      return { ...toShipmentDto(shipment), receiverTransfer, funding, carrierTripActive, dispute, resolvedDisputes };
     }
   );
 

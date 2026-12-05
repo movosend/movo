@@ -17,6 +17,8 @@ import {
   tripHistoryDate,
   tripHistorySubtext,
   tripCarriedChipLabel,
+  tripCarriedCount,
+  tripDisputedChipLabel,
   tripMonthLabel,
 } from "../src/lib/trip-format";
 
@@ -50,10 +52,14 @@ describe("trip-format (MOVO-252)", () => {
   describe("tripStartBlocker (MOVO-277)", () => {
     const NOW = new Date("2026-10-08T15:00:00.000Z"); // 12:00 AR
 
-    it("antes del día de salida bloquea por fecha, aunque haya paquetes ejecutables", () => {
-      expect(tripStartBlocker({ departureAt: "2026-10-10T13:00:00.000Z", executablePackagesCount: 2 }, NOW)).toBe(
+    it("a más de 3 días de la salida bloquea por fecha, aunque haya paquetes ejecutables", () => {
+      expect(tripStartBlocker({ departureAt: "2026-10-12T13:00:00.000Z", executablePackagesCount: 2 }, NOW)).toBe(
         "too_early",
       );
+    });
+
+    it("DD-060: a 3 días de la salida ya se puede iniciar", () => {
+      expect(tripStartBlocker({ departureAt: "2026-10-11T13:00:00.000Z", executablePackagesCount: 2 }, NOW)).toBeNull();
     });
 
     it("el día de salida, a cualquier hora, sin paquetes ejecutables bloquea por el pago", () => {
@@ -71,10 +77,10 @@ describe("trip-format (MOVO-252)", () => {
       // 2026-10-10T02:00Z es el viernes 9 de octubre a las 23:00 en Argentina.
       // Se fija el texto completo para detectar diferencias de ICU entre plataformas (Hermes vs
       // Node); solo se tolera la coma tras el día de la semana, que varía según la versión.
-      expect(formatTripStartDate("2026-10-10T02:00:00.000Z").replace(",", "")).toBe("viernes 9 de octubre");
+      expect(formatTripStartDate("2026-10-10T02:00:00.000Z").replace(",", "")).toBe("martes 6 de octubre");
       expect(
         tripStartBlockerMessage({ departureAt: "2026-10-10T02:00:00.000Z" }, "too_early").replace(",", ""),
-      ).toBe("Podés iniciarlo el viernes 9 de octubre.");
+      ).toBe("Podés iniciarlo el martes 6 de octubre.");
       expect(tripStartBlockerMessage({ departureAt: "2026-10-10T02:00:00.000Z" }, "packages_not_ready")).toBe(
         "Tus paquetes todavía esperan la confirmación del pago.",
       );
@@ -91,6 +97,10 @@ describe("trip-format (MOVO-252)", () => {
     expect(tripHistorySubtext({ status: TripStatus.COMPLETED, acceptedPackagesCount: 1, cancelledAt: null })).toBeNull();
     expect(tripCarriedChipLabel(1)).toBe("Llevaste 1 paquete");
     expect(tripCarriedChipLabel(3)).toBe("Llevaste 3 paquetes");
+    expect(tripCarriedCount({ acceptedPackagesCount: 3, disputedPackagesCount: 1 })).toBe(2);
+    expect(tripCarriedCount({ acceptedPackagesCount: 3 })).toBe(3);
+    expect(tripDisputedChipLabel(1)).toBe("1 paquete en disputa");
+    expect(tripDisputedChipLabel(2)).toBe("2 paquetes en disputa");
     expect(tripHistorySubtext({ status: TripStatus.EXPIRED, acceptedPackagesCount: 0, cancelledAt: null })).toBe("Sin paquetes aceptados");
     expect(tripHistorySubtext({ status: TripStatus.CANCELLED, acceptedPackagesCount: 0, cancelledAt: "2026-09-12T15:00:00.000Z" })).toBe("Lo cancelaste el 12 sep");
     expect(tripHistorySubtext({ status: TripStatus.ACTIVE, acceptedPackagesCount: 0, cancelledAt: null })).toBeNull();
@@ -113,10 +123,10 @@ describe("trip-format (MOVO-252)", () => {
     it("MOVO-277: TRIP_START_TOO_EARLY dice desde qué día se puede iniciar", () => {
       const err = new ApiError(409, "TRIP_START_TOO_EARLY", "Muy temprano");
       expect(formatTripStartErrorMessage(err, "2026-10-10T02:00:00.000Z")).toMatch(
-        /^Podés iniciar este viaje el viernes,? 9 de octubre\.$/,
+        /^Podés iniciar este viaje el martes,? 6 de octubre\.$/,
       );
       expect(formatTripStartErrorMessage(err)).toBe(
-        "Todavía no podés iniciar este viaje: se habilita el día de salida.",
+        "Todavía no podés iniciar este viaje: se habilita 3 días antes de la salida.",
       );
     });
 
@@ -146,6 +156,15 @@ describe("trip-format — Inicio (jerarquía de viajes)", () => {
     );
     expect(tripPlaceLabel("Av. Colón 100, Córdoba")).toBe("Córdoba");
     expect(tripPlaceLabel("Av. Colón 100")).toBe("Av. Colón 100");
+  });
+
+  it("tripRouteLabel dentro de una misma localidad dice 'Viaje en' en vez de repetirla", () => {
+    expect(
+      tripRouteLabel({
+        originAddress: "Juan del Campillo 367, X5000 Córdoba, Argentina",
+        destinationAddress: "Av. Colón 1200, X5000 Córdoba, Argentina",
+      }),
+    ).toBe("Viaje en Córdoba");
   });
 
   it("tripRouteLabel arma origen → destino", () => {
@@ -178,6 +197,15 @@ describe("trip-format — Inicio (jerarquía de viajes)", () => {
       ]);
       expect(primaryTrip?.id).toBe("active");
       expect(otherTrips.map((t) => t.id)).toEqual(["past", "today"]);
+    });
+
+    it("un active que se quedó sin paquetes no se muestra como viaje en curso", () => {
+      const { primaryTrip, otherTrips } = splitCarrierHomeTrips([
+        trip("empty-active", -1, { status: TripStatus.ACTIVE, hasAcceptedPackages: false }),
+        trip("today", 0),
+      ]);
+      expect(primaryTrip?.id).toBe("today");
+      expect(otherTrips).toEqual([]);
     });
 
     it("sin viaje en curso, la card es el de hoy; un declared pasado no se trata distinto", () => {

@@ -1,3 +1,4 @@
+import type { DisputeSummary, ResolvedDisputeSummary } from "@movo/shared/dist/types/dispute";
 import type { PaymentMethod, ShipmentStatus } from "@movo/shared/dist/types/shipment";
 import type { ShipmentPartyTracking } from "@movo/shared/dist/types/admin-shipments";
 import type { CarrierRoute } from "@movo/shared/dist/types/routing";
@@ -85,6 +86,11 @@ export interface ShipmentSummary {
   /** MOVO-270: solo en `GET /shipments/:id` — el envío está `assigned`/`in_transit` y el viaje
    * del transportista ya está activo: su ubicación se difunde desde ahí, también antes del retiro. */
   carrierTripActive?: boolean;
+  /** Disputa sin resolver (solo para las partes, con el envío en disputa): motivo y quién la abrió. */
+  dispute?: DisputeSummary | null;
+  /** MOVO-363: solo en `GET /shipments/:id` para las partes. Las disputas ya resueltas (de la más vieja a la más nueva),
+   * aparte de `dispute`, que sigue significando "hay una abierta". */
+  resolvedDisputes?: ResolvedDisputeSummary[];
   /** MOVO-275: solo en `GET /shipments/mine` — el usuario le pasó la recepción de este
    * envío a otra persona (badge "Transferido"). `null` en cualquier otro caso. */
   transferredByMe?: { newReceiverId: string; newReceiverName: string | null; at: string } | null;
@@ -303,6 +309,8 @@ export interface ActiveShipmentSummary {
   isToday: boolean;
   pickupWindowExpired: boolean;
   tripId: string | null;
+  /** El viaje del transportista ya está en curso: en `assigned`, ya salió a retirar. Ausente en un backend anterior. */
+  tripStarted?: boolean;
   /** MOVO-278 (DD-045): envío `in_transit` demorado (ISO del momento en que se marcó);
    * `null` si no está marcado. Se muestra como "Demorado". */
   transitAnomalyFlaggedAt: string | null;
@@ -519,12 +527,14 @@ export const shipmentsClient = {
 
   /** `GET /shipments/my-route?lat=...&lng=...` (MOVO-206 / MOVO-207 / MOVO-235).
    * Ruta optimizada multi-parada del transportista autenticado con solver VRPTW.
-   * Acepta opcionalmente `tripId` para acotar la ruta al viaje iniciado (MOVO-235). */
-  getMyRoute(coords: { lat: number; lng: number }, tripId?: string): Promise<CarrierRoute> {
+   * Acepta opcionalmente `tripId` para acotar la ruta al viaje iniciado (MOVO-235), y `heading`
+   * (grados, 0-359) para que la línea por calles salga en la dirección en que va el auto (MOVO-357). */
+  getMyRoute(coords: { lat: number; lng: number; heading?: number }, tripId?: string): Promise<CarrierRoute> {
     return httpClient.get<CarrierRoute>("/shipments/my-route", {
       lat: coords.lat,
       lng: coords.lng,
       tripId,
+      heading: coords.heading,
     });
   },
 

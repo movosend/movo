@@ -10,8 +10,17 @@ import { SkeletonBlock } from "../../../../components/ui/skeleton-block";
 import type { MyOfferSummary } from "../../../../src/api/offers-client";
 import { useMyOffers } from "../../../../src/hooks/use-offers";
 import { useThemeColors } from "../../../../src/hooks/use-theme-colors";
-import { competitiveRankNotice, offerReceivedArs } from "../../../../src/lib/offer-format";
+import {
+  ACCEPTED_PHASE_NOTICE,
+  acceptedOfferOutcome,
+  acceptedOfferPhase,
+  competitiveRankNotice,
+  isOpenAcceptedOffer,
+  offerNeedsAttention,
+  offerReceivedArs,
+} from "../../../../src/lib/offer-format";
 import { formatPriceArs } from "../../../../src/lib/shipment-format";
+import { disputeExplanation } from "../../../../src/lib/dispute-format";
 
 const CLOSED_STATUSES: readonly OfferStatus[] = [
   OfferStatus.REJECTED,
@@ -33,6 +42,9 @@ function byRecent(a: MyOfferSummary, b: MyOfferSummary): number {
  * MOVO-151: solo lo que necesita una acción del transportista se destaca). */
 function noticeFor(offer: MyOfferSummary): MyOfferCardNotice | null {
   if (offer.status === OfferStatus.ACCEPTED) {
+    // Según en qué va el envío, no solo "ya te aceptaron": con el viaje en curso, eso ya no decía nada.
+    const phase = acceptedOfferPhase(offer);
+    if (phase) return { text: ACCEPTED_PHASE_NOTICE[phase], tone: phase === "awaiting_payment" ? "warning" : "positive" };
     return { text: "Ya te aceptaron. Seguí el retiro desde el detalle del envío.", tone: "positive" };
   }
   if (offer.status === OfferStatus.PENDING) {
@@ -104,31 +116,46 @@ export default function MyOffersSummaryScreen() {
 
   const items = data?.items ?? [];
   const pending = items.filter((o) => o.status === OfferStatus.PENDING);
-  const accepted = items.filter((o) => o.status === OfferStatus.ACCEPTED);
-  const closed = useMemo(
-    () => items.filter((o) => CLOSED_STATUSES.includes(o.status)).sort(byRecent),
-    [items],
-  );
+  // Una aceptada cuyo envío ya terminó (entregado, cancelado o en disputa) va a "Cerradas": la oferta no tiene un estado de
+  // cierre propio y seguía como "Ya te aceptaron" (feedback de TestFlight, build 17).
+  const accepted = items.filter(isOpenAcceptedOffer);
+  const closed = useMemo(() => {
+    // Cualquier aceptada, no solo las abiertas (`isOpenAcceptedOffer`) a propósito: una aceptación posterior que ya
+    // terminó también deja sin sentido la que caducó en ese envío.
+    const acceptedShipmentIds = new Set(
+      items.filter((o) => o.status === OfferStatus.ACCEPTED).map((o) => o.shipmentId),
+    );
+    return items
+      .filter((o) => CLOSED_STATUSES.includes(o.status) || acceptedOfferOutcome(o) !== null)
+      // Si el pago de una aceptación anterior no se completó pero después volvieron a aceptarte en el mismo envío,
+      // la que caducó ya no cuenta nada: queda solo la que siguió.
+      .filter((o) => !(o.status === OfferStatus.ASSIGNMENT_LAPSED && acceptedShipmentIds.has(o.shipmentId)))
+      .sort(byRecent);
+  }, [items]);
   // MOVO-225: totales en lo que recibe aprox. (neto menos el estimado de MP), el
   // mismo monto que muestra cada card y el detalle de la oferta.
   // MOVO-37: las de efectivo suman el bruto que se cobra en mano (`offerReceivedArs`).
   const pendingTotal = pending.reduce((sum, o) => sum + offerReceivedArs(o), 0);
   const acceptedTotal = accepted.reduce((sum, o) => sum + offerReceivedArs(o), 0);
 
-  // Mismo criterio que el aviso de cada card: "requiere algo tuyo" = tiene aviso.
+  // "Requiere algo tuyo" (`offerNeedsAttention`): el mismo criterio que el punto del acceso en Transportar. Una aceptada
+  // que espera el pago del emisor no depende del transportista: va a "El resto", con su aviso.
   const attention = useMemo(
-    () => [...accepted, ...pending.filter((o) => noticeFor(o) !== null)].sort(byRecent),
+    () => [...accepted, ...pending].filter(offerNeedsAttention).sort(byRecent),
     [accepted, pending],
   );
   const attentionIds = useMemo(() => new Set(attention.map((o) => o.id)), [attention]);
   const rest = useMemo(
-    () => pending.filter((o) => !attentionIds.has(o.id)).sort(byRecent),
-    [pending, attentionIds],
+    () => [...accepted, ...pending].filter((o) => !attentionIds.has(o.id)).sort(byRecent),
+    [accepted, pending, attentionIds],
   );
 
   function goToOffer(offer: MyOfferSummary) {
+    // Cualquier aceptada, abierta o cerrada: el detalle del envío es donde se sigue (o se ve cómo terminó).
     if (offer.status === OfferStatus.ACCEPTED) {
-      router.push(`/transport/${offer.shipmentId}`);
+      // Directo al detalle del envío: `/transport/:id` es la pantalla para evaluar y ofertar, y con la oferta aceptada
+      // solo llevaba a este mismo detalle con un paso de más (feedback de TestFlight).
+      router.push(`/shipments/${offer.shipmentId}`);
     } else {
       router.push(`/carrier/offers/${offer.id}`);
     }
@@ -260,6 +287,9 @@ export default function MyOffersSummaryScreen() {
                         key={offer.id}
                         testID={`my-offers-active-${offer.id}`}
                         offer={offer}
+                        // Solo las aceptadas esperando el pago traen aviso acá; no se destacan, no dependen de vos.
+                        notice={noticeFor(offer)}
+                        emphasized={false}
                         onPress={() => goToOffer(offer)}
                       />
                     ))}
@@ -287,6 +317,13 @@ export default function MyOffersSummaryScreen() {
                   key={offer.id}
                   testID={`my-offers-closed-${offer.id}`}
                   offer={offer}
+                  // En disputa, el por qué: sin eso la card solo decía "En disputa".
+                  notice={
+                    acceptedOfferOutcome(offer) === "disputed" && offer.shipment.dispute
+                      ? { text: disputeExplanation(offer.shipment.dispute, "carrier"), tone: "warning" }
+                      : undefined
+                  }
+                  emphasized={false}
                   showSentAgo
                   onPress={() => goToOffer(offer)}
                 />

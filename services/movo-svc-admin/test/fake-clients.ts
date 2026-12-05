@@ -24,6 +24,8 @@ import {
   ResolveDisputeResponse,
   AccountSanction,
   AdminCandidate,
+  AdminKycEvidence,
+  AdminKycReviewDetail,
   AdminSummary,
   AdminUserLedgerRowPage,
   AdminUserMercadoPago,
@@ -153,7 +155,7 @@ export function createFakeShipmentsClient(data: {
   disputesReportSeen?: Array<{ from: string; to: string; limit?: number; band?: string }>;
   /** MOVO-35: lo que devuelve `getOwnedReport` por reporte, y los envíos para Cashflow y Precio. */
   ownedReports?: Record<string, unknown>;
-  ownedReportsSeen?: Array<{ id: string; band?: string }>;
+  ownedReportsSeen?: Array<{ id: string; band?: string; city?: string }>;
   reportFacts?: ShipmentReportFact[];
   auditTargets?: AuditTargetsResponse;
   auditTargetsSeen?: AuditTargetsRequest[];
@@ -172,6 +174,13 @@ export function createFakeShipmentsClient(data: {
     async getShipmentReportFacts() {
       if (data.down) throw shipmentsDown();
       return { items: data.reportFacts ?? [] };
+    },
+    async getOperationsReport(_range, _ctx, city) {
+      if (data.down) throw shipmentsDown();
+      data.ownedReportsSeen?.push({ id: "operations", ...(city ? { city } : {}) });
+      const report = data.ownedReports?.operations;
+      if (!report) throw new Error("fake: falta el reporte operations");
+      return report as Awaited<ReturnType<ShipmentsClient["getOperationsReport"]>>;
     },
     async getDisputesReport(range, _ctx, band) {
       if (data.down) throw shipmentsDown();
@@ -362,6 +371,16 @@ export function createFakeUsersClient(
     /** MOVO-322: solo el KYC falla (las insignias del contexto de soporte fallan abierto). */
     kycDown?: boolean;
     cards?: PartyCard[];
+    /**
+     * Cola de revisión manual de KYC. `decisions` registra lo que decide el panel. Como en `svc-users`, solo se decide un
+     * caso `decidable` (409 `KYC_REVIEW_STATUS_CHANGED` si no) y `decideError` simula que Didit rechazó el pedido.
+     */
+    kycReviews?: AdminKycReviewDetail[];
+    kycDecisions?: Array<{ sessionId: string; decision: string; reason: string; actorId: string; firstName?: string; lastName?: string }>;
+    kycDecideError?: ApiError;
+    /** Detalle de Didit por sesión; sin entrada, `KYC_EVIDENCE_NOT_FOUND`. `kycEvidenceError` simula que Didit no responde. */
+    kycEvidence?: Record<string, AdminKycEvidence>;
+    kycEvidenceError?: ApiError;
     /** MOVO-299: historial de sanciones de todos los usuarios; se muta como en `svc-users`. */
     sanctions?: AccountSanction[];
     /**
@@ -563,6 +582,51 @@ export function createFakeUsersClient(
       Object.assign(profile, { accountStatus: body.type === "disable" ? "banned" : "suspended", bannedUntil: body.endsAt ?? null });
       return created;
     },
+    async listKycReviews(query) {
+      if (data.down) throw usersDown();
+      const term = query.q.toLowerCase();
+      const open = (data.kycReviews ?? []).filter(
+        (review) =>
+          review.decidable &&
+          (!query.type || review.verificationType === query.type) &&
+          (!term || review.fullName.toLowerCase().includes(term) || review.sessionId === query.q),
+      );
+      const start = (query.page - 1) * query.pageSize;
+      return { items: open.slice(start, start + query.pageSize), page: query.page, pageSize: query.pageSize, total: open.length };
+    },
+    async getKycReview(sessionId) {
+      if (data.down) throw usersDown();
+      const review = (data.kycReviews ?? []).find((r) => r.sessionId === sessionId);
+      if (!review) throw new ApiError(404, "KYC_SESSION_NOT_FOUND", "No existe esa verificación.");
+      return review;
+    },
+    async getKycEvidence(sessionId) {
+      if (data.down) throw usersDown();
+      if (!(data.kycReviews ?? []).some((r) => r.sessionId === sessionId))
+        throw new ApiError(404, "KYC_SESSION_NOT_FOUND", "No existe esa verificación.");
+      if (data.kycEvidenceError) throw data.kycEvidenceError;
+      const evidence = data.kycEvidence?.[sessionId];
+      if (!evidence) throw new ApiError(422, "KYC_EVIDENCE_NOT_FOUND", "Didit no tiene detalle de esta sesión.");
+      return evidence;
+    },
+    async decideKycReview(sessionId, body, actorId) {
+      if (data.down) throw usersDown();
+      const review = (data.kycReviews ?? []).find((r) => r.sessionId === sessionId);
+      if (!review) throw new ApiError(404, "KYC_SESSION_NOT_FOUND", "No existe esa verificación.");
+      if (!review.decidable) throw new ApiError(409, "KYC_REVIEW_STATUS_CHANGED", "La verificación ya no está en revisión manual.");
+      if (data.kycDecideError) throw data.kycDecideError;
+      data.kycDecisions?.push({
+        sessionId,
+        decision: body.decision,
+        reason: body.reason,
+        actorId,
+        ...(body.firstName !== undefined ? { firstName: body.firstName } : {}),
+        ...(body.lastName !== undefined ? { lastName: body.lastName } : {}),
+      });
+      // Como en svc-users: queda resuelto, así un segundo pedido recibe 409.
+      review.decidable = false;
+      return { sessionId, userId: review.userId, verificationType: review.verificationType, status: body.decision };
+    },
     async liftSanction(userId, sanctionId, reason, actorId) {
       const profile = profileOf(userId);
       const sanction = sanctions.find((s) => s.id === sanctionId && s.userId === userId);
@@ -577,7 +641,13 @@ export function createFakeUsersClient(
 
 /** MOVO-294: cuenta corriente y Mercado Pago. El ajuste es idempotente por key, como el real. */
 export function createFakePaymentsClient(
-  data: { reportFacts?: PaymentReportFact[]; overview?: OverviewInboxSource<OverviewPaymentsExtra>; holds?: Record<string, HoldDetailResponse>; ledgers?: Record<string, AdminUserLedgerRowPage>; mercadoPago?: Record<string, AdminUserMercadoPago>; down?: boolean } = {},
+  data: {
+    reportFacts?: PaymentReportFact[];
+    /** MOVO-35: el reporte de Finanzas y sus filas; `financeRowsSeen` guarda el tope con que se pidieron. */
+    financeReport?: Awaited<ReturnType<PaymentsClient["getFinanceReport"]>>;
+    financeRows?: Awaited<ReturnType<PaymentsClient["listFinanceReportRows"]>>;
+    financeRowsSeen?: number[];
+    overview?: OverviewInboxSource<OverviewPaymentsExtra>; holds?: Record<string, HoldDetailResponse>; ledgers?: Record<string, AdminUserLedgerRowPage>; mercadoPago?: Record<string, AdminUserMercadoPago>; down?: boolean } = {},
 ) {
   const adjustments = new Map<string, { body: LedgerAdjustmentRequest; id: string; createdAt: string }>();
   const client: PaymentsClient = {
@@ -585,6 +655,16 @@ export function createFakePaymentsClient(
     async getReportFacts() {
       if (data.down) throw paymentsDown();
       return { items: data.reportFacts ?? [] };
+    },
+    async getFinanceReport() {
+      if (data.down) throw paymentsDown();
+      if (!data.financeReport) throw new Error("fake: falta financeReport");
+      return data.financeReport;
+    },
+    async listFinanceReportRows(_range, limit) {
+      if (data.down) throw paymentsDown();
+      data.financeRowsSeen?.push(limit);
+      return data.financeRows ?? { items: [], truncated: false };
     },
     async getOverview() {
       if (data.down) throw paymentsDown();
