@@ -34,6 +34,9 @@ export type CashPaymentRequirement = "cash_debt_within_limit" | "no_pending_debt
  */
 export interface CarrierRequirementsErrorDetails {
   missingRequirements: Array<CarrierRequirement | CashPaymentRequirement>;
+  /** MOVO-335: la disputa detrás de `no_open_dispute` (la más vieja), para linkear el expediente. Opcional: no viene en
+   * los errores de efectivo ni desde un `svc-shipments` anterior. */
+  openDisputeId?: string | null;
 }
 
 /** Respuesta de `GET /internal/users/:id/kyc-status` (`svc-users`). */
