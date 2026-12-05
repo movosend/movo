@@ -323,6 +323,8 @@ export default async function shipmentsRoutes(app: FastifyInstance, opts: Shipme
           missingRequirements: { type: "array", items: { type: "string", enum: [
             "no_open_dispute", "license", "mp_account", "no_overdue_debt",
           ] } },
+          // MOVO-335: la disputa detrás de `no_open_dispute`, para que la app abra el expediente.
+          openDisputeId: { type: ["string", "null"] },
         } },
         401: shipmentsSchemas.errorResponse,
         502: shipmentsSchemas.errorResponse,
@@ -331,7 +333,11 @@ export default async function shipmentsRoutes(app: FastifyInstance, opts: Shipme
   }, async (request) => {
     const userId = requireUserIdFromHeader(request);
     const status = await resolveCarrierEligibility({ usersClient, paymentsClient, shipmentRepository: repository }, userId);
-    return { identityApproved: status.identityApproved, missingRequirements: status.missingRequirements };
+    return {
+      identityApproved: status.identityApproved,
+      missingRequirements: status.missingRequirements,
+      openDisputeId: status.openDisputeId,
+    };
   });
 
   app.get(

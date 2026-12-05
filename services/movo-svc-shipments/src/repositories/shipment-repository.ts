@@ -799,6 +799,15 @@ export interface ShipmentRepository {
    * no del estado del envío y del `fromStatus` de su evento.
    */
   hasOpenDisputeAsCarrier(carrierId: string): Promise<boolean>;
+  /** MOVO-335: id de la disputa que bloquea al transportista (mismo criterio que `hasOpenDisputeAsCarrier`), la más
+   * vieja si hay varias; `null` si no hay ninguna. La app lo usa para linkear el requisito al expediente. */
+  findOpenDisputeIdAsCarrier(carrierId: string): Promise<string | null>;
+  /**
+   * MOVO-365: de `ids`, los envíos `completed` que cerró la resolución de una disputa sin haberse entregado (un
+   * `disputed -> completed` y ningún paso por `delivered`, que es por donde entra siempre el handshake de entrega). No
+   * alcanza con `deliveredAt`: la resolución lo completa (MOVO-337). Una sola query para la página.
+   */
+  findClosedByDisputeIds(ids: readonly string[]): Promise<Set<string>>;
   /**
    * MOVO-270 (AC8): oferta aceptada del envío y el viaje al que quedó asociada, para atribuir un
    * retiro no realizado. `trip: null` si la oferta no tiene viaje; `null` si no hay oferta aceptada.
@@ -1966,17 +1975,37 @@ export function createShipmentRepository(db: PrismaClient): ShipmentRepository {
     },
 
     async hasOpenDisputeAsCarrier(carrierId: string): Promise<boolean> {
+      return (await this.findOpenDisputeIdAsCarrier(carrierId)) !== null;
+    },
+
+    async findClosedByDisputeIds(ids: readonly string[]): Promise<Set<string>> {
+      if (ids.length === 0) return new Set();
+      const rows = await db.shipment.findMany({
+        where: {
+          id: { in: [...ids] },
+          status: ShipmentStatus.COMPLETED,
+          events: { some: { fromStatus: ShipmentStatus.DISPUTED, toStatus: ShipmentStatus.COMPLETED } },
+          NOT: { events: { some: { toStatus: ShipmentStatus.DELIVERED } } },
+        },
+        select: { id: true },
+      });
+      return new Set(rows.map((row) => row.id));
+    },
+
+    async findOpenDisputeIdAsCarrier(carrierId: string): Promise<string | null> {
       // MOVO-334: lee de la entidad. Cualquier disputa abierta del transportista lo bloquea, sea
       // de sistema o de una parte, salvo el no-retiro: no tuvo la custodia (DD-052).
-      const count = await db.dispute.count({
+      const dispute = await db.dispute.findFirst({
         where: {
           // `resolving` (MOVO-337): la plata todavía no se movió, así que sigue bloqueado hasta `resolved` (AC9).
           status: { in: [DisputeStatus.OPEN, DisputeStatus.RESOLVING] },
           reason: { not: DisputeReason.PICKUP_NO_SHOW },
           shipment: { carrierId },
         },
+        orderBy: { openedAt: "asc" },
+        select: { id: true },
       });
-      return count > 0;
+      return dispute?.id ?? null;
     },
 
     async findAcceptedOfferTrip(shipmentId: string) {

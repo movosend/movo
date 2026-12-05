@@ -44,7 +44,7 @@ export interface CarrierGateDeps {
   usersClient: UsersClient;
   paymentsClient: PaymentsClient;
   /** MOVO-278 (DD-045): disputa abierta como transportista, consulta local (misma DB). */
-  shipmentRepository: Pick<ShipmentRepository, "hasOpenDisputeAsCarrier">;
+  shipmentRepository: Pick<ShipmentRepository, "findOpenDisputeIdAsCarrier">;
 }
 
 export interface CarrierEligibility {
@@ -54,6 +54,8 @@ export interface CarrierEligibility {
    * que el transportista no puede resolver), después licencia y MP, y al final la deuda
    * vencida (MOVO-313: es lo último que se resuelve, con un pago, y no abre la checklist). */
   missingRequirements: CarrierRequirement[];
+  /** MOVO-335: la disputa detrás de `no_open_dispute` (la más vieja), para linkear el expediente; `null` sin ella. */
+  openDisputeId: string | null;
   /** MOVO-37: deuda total (vencida o no) de la cuenta corriente, de la misma llamada a svc-payments que decide
    * `no_overdue_debt`. La usa el tope de deuda de los envíos en efectivo sin pedirla de nuevo. */
   debtBalanceArs: number;
@@ -84,20 +86,21 @@ export async function resolveCarrierEligibility(
   deps: CarrierGateDeps,
   carrierId: string,
 ): Promise<CarrierEligibility> {
-  const [kyc, mpAccount, hasOpenDispute, debt] = await Promise.all([
+  const [kyc, mpAccount, openDisputeId, debt] = await Promise.all([
     deps.usersClient.findKycStatus(carrierId),
     deps.paymentsClient.getCarrierMpAccountStatus(carrierId),
-    deps.shipmentRepository.hasOpenDisputeAsCarrier(carrierId),
+    deps.shipmentRepository.findOpenDisputeIdAsCarrier(carrierId),
     deps.paymentsClient.getUserDebtStatus(carrierId),
   ]);
   const missingRequirements: CarrierRequirement[] = [];
-  if (hasOpenDispute) missingRequirements.push("no_open_dispute");
+  if (openDisputeId !== null) missingRequirements.push("no_open_dispute");
   if (kyc?.kycStatusLicense !== KycStatus.APPROVED) missingRequirements.push("license");
   if (!mpAccount.linked) missingRequirements.push("mp_account");
   if (debt.overdue) missingRequirements.push("no_overdue_debt");
   return {
     identityApproved: kyc?.kycStatusIdentity === KycStatus.APPROVED,
     missingRequirements,
+    openDisputeId,
     debtBalanceArs: debt.balanceArs,
     account: !kyc
       ? null
@@ -127,8 +130,11 @@ const REQUIREMENT_CODES = {
 const DEBT_MESSAGE =
   "Tenés una deuda vencida con Movo y por ahora no podés operar como transportista. Se levanta apenas se salde.";
 
-function missingRequirementsError(missingRequirements: CarrierRequirement[]): ApiError {
-  const details: CarrierRequirementsErrorDetails = { missingRequirements };
+function missingRequirementsError(missingRequirements: CarrierRequirement[], openDisputeId: string | null): ApiError {
+  const details: CarrierRequirementsErrorDetails = {
+    missingRequirements,
+    ...(openDisputeId !== null && { openDisputeId }),
+  };
   const code = REQUIREMENT_CODES[missingRequirements[0]];
   // La disputa no es algo que "falte hacer": va con su propio mensaje.
   if (code === "CARRIER_DISPUTE_OPEN") {
@@ -167,12 +173,12 @@ function missingRequirementsError(missingRequirements: CarrierRequirement[]): Ap
  */
 export async function assertCarrierEligible(deps: CarrierGateDeps, carrierId: string): Promise<CarrierEligibility> {
   const eligibility = await resolveCarrierEligibility(deps, carrierId);
-  const { identityApproved, missingRequirements } = eligibility;
+  const { identityApproved, missingRequirements, openDisputeId } = eligibility;
   if (!identityApproved) {
     throw new ApiError(403, "CARRIER_NOT_VERIFIED", "Necesitás tener tu identidad verificada para transportar.");
   }
   if (missingRequirements.length > 0) {
-    throw missingRequirementsError(missingRequirements);
+    throw missingRequirementsError(missingRequirements, openDisputeId);
   }
   return eligibility;
 }
