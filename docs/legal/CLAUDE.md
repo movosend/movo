@@ -78,3 +78,14 @@ costó dos veces con env vars olvidadas (ver "Git, commits y PRs" más arriba).
   la sección de convenciones de código lo menciona — gap preexistente, no
   introducido acá) — la propagación depende hoy de correr el script a mano o de
   agregarlo como paso de CI, todavía no hecho.
+
+### MOVO-316 — TyC v0.3: penalidades, cuenta corriente y disputas
+
+Cierra el `[A COMPLETAR]` de la sección 10 y la parte de documentación de MOVO-30. Solo redacción, sobre lo ya implementado:
+§7 (pago con tarjeta y en efectivo) con la nueva §7.1 de cuenta corriente (DD-044), §10 en tres subsecciones (emisor,
+baja del transportista y receptor, DD-047 + DD-052) y §11 reescrita (DD-054, DD-056). Se agregó la cuenta corriente como
+§7.1 y no como sección nueva, así no se renumeran las referencias de 11 a 20. El texto incluye dos casos que el ticket no
+nombraba pero el código sí aplica: la penalidad del emisor con la ventana cerrada si hay evidencia GPS de que el transportista
+llegó (`carrier_arrived`), y que la disputa por retiro no concretado no bloquea al transportista. 30 % y 14 días son defaults
+de env (`DEBT_COLLECTION_MAX_RATE` en `svc-payments`, `USER_DEBT_OVERDUE_DAYS` en `svc-shipments`), no constantes de
+`@movo/shared`: si cambian por env, los TyC quedan desalineados. "Última actualización" pasó a 2026-12-05 (fuerza la re-aceptación).
