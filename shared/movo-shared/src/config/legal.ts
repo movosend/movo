@@ -16,7 +16,7 @@
  * cambió.
  */
 export const LEGAL_DOCUMENT_VERSIONS = {
-  terms: "2026-11-09",
+  terms: "2026-12-05",
   privacy: "2026-11-09",
 } as const;
 
