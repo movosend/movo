@@ -33,6 +33,8 @@ import { useActiveSuspension } from "../../../src/hooks/use-account-restriction"
 import { useMyOffers } from "../../../src/hooks/use-offers";
 import { usePublicProfile } from "../../../src/hooks/use-profile";
 import { disputeExplanation } from "../../../src/lib/dispute-format";
+import { isClosedByDispute } from "../../../src/lib/dispute-eligibility";
+import { DisputeEntryButton } from "../../../components/disputes/dispute-entry-button";
 import { useThemeColors } from "../../../src/hooks/use-theme-colors";
 import { useAuthStore } from "../../../src/store/auth-store";
 import {
@@ -41,6 +43,7 @@ import {
 } from "../../../src/lib/commission-config";
 import {
   useShipment,
+  useShipmentEvents,
   useShipmentRoute,
 } from "../../../src/hooks/use-shipments";
 import {
@@ -264,6 +267,12 @@ export default function TransportShipmentDetailScreen() {
         : shipment?.status === ShipmentStatus.DISPUTED
           ? "disputed"
           : null;
+  // MOVO-365: un no-retiro o una demora resueltos a su favor también terminan `completed`, pero sin entrega. Misma
+  // derivación que el detalle del envío: solo con una disputa resuelta se pide la línea de tiempo.
+  const mayBeClosedByDispute =
+    isAssignedToMe && shipment?.status === ShipmentStatus.COMPLETED && (shipment.resolvedDisputes?.length ?? 0) > 0;
+  const { data: closureEvents } = useShipmentEvents(mayBeClosedByDispute ? shipment?.id : undefined);
+  const closedByDispute = mayBeClosedByDispute && isClosedByDispute(ShipmentStatus.COMPLETED, closureEvents);
 
   const openProfile = (userId: string) => router.push(`/profile/${userId}`);
 
@@ -465,7 +474,9 @@ export default function TransportShipmentDetailScreen() {
                     }`}
                   >
                     {assignedOutcome === "completed"
-                      ? "Entregaste este envío"
+                      ? closedByDispute
+                        ? "Envío cerrado por disputa"
+                        : "Entregaste este envío"
                       : assignedOutcome === "cancelled"
                         ? "Este envío se canceló"
                         : assignedOutcome === "disputed"
@@ -487,6 +498,8 @@ export default function TransportShipmentDetailScreen() {
                 >
                   {assignedOutcome === "disputed" ? (
                     `${shipment.dispute ? `${disputeExplanation(shipment.dispute, "carrier")} ` : ""}Movo lo está revisando y te va a avisar cuando se resuelva.`
+                  ) : assignedOutcome === "completed" && closedByDispute ? (
+                    "No llegó a entregarse: Movo resolvió la disputa y cerró el envío. El resultado está en el detalle del envío."
                   ) : assignedOutcome === "completed" ? (
                     "Lo que cobraste y la calificación están en el detalle del envío."
                   ) : assignedOutcome === "cancelled" ? (
@@ -508,6 +521,9 @@ export default function TransportShipmentDetailScreen() {
                 </Text>
               </Pressable>
             ) : null}
+
+            {/* MOVO-335: el transportista asignado también puede reclamar (o ver la disputa abierta). */}
+            {isAssignedToMe ? <DisputeEntryButton shipment={shipment} testID="transport-detail-dispute-entry" /> : null}
 
             <View>
               <Eyebrow>Ruta</Eyebrow>

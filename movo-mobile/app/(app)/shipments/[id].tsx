@@ -53,11 +53,13 @@ import { DebtDiscount } from "../../../components/payments/debt-discount";
 import { SuccessBanner } from "../../../components/ui/success-banner";
 import { useAuthStore } from "../../../src/store/auth-store";
 import { disputeExplanation } from "../../../src/lib/dispute-format";
+import { isClosedByDispute } from "../../../src/lib/dispute-eligibility";
+import { DisputeEntryButton } from "../../../components/disputes/dispute-entry-button";
 import { useThemeColors } from "../../../src/hooks/use-theme-colors";
 import { useDeadlineExpired } from "../../../src/hooks/use-deadline-expired";
 import { usePublicProfile } from "../../../src/hooks/use-profile";
 import { useRatingEligibility, useShipmentRatings } from "../../../src/hooks/use-ratings";
-import { useShipment, useShipmentPhotos } from "../../../src/hooks/use-shipments";
+import { useShipment, useShipmentEvents, useShipmentPhotos } from "../../../src/hooks/use-shipments";
 import { useShipmentSettlement } from "../../../src/hooks/use-shipment-settlement";
 import { carrierCompensationView } from "../../../src/lib/cancellation-format";
 import { useShipmentHold } from "../../../src/hooks/use-shipment-hold";
@@ -333,6 +335,12 @@ export default function ShipmentDetailScreen() {
 
   const isSender = shipment !== undefined && currentUser?.userId === shipment.senderId;
   const isCarrier = shipment !== undefined && currentUser?.userId === shipment.carrierId;
+  // MOVO-365: solo un `completed` con una disputa resuelta puede estar "Cerrado por disputa"; la línea de tiempo (misma
+  // query que `TimelineSection`, en caché) dice si pasó por la entrega.
+  const mayBeClosedByDispute =
+    shipment?.status === ShipmentStatus.COMPLETED && (shipment.resolvedDisputes?.length ?? 0) > 0;
+  const { data: closureEvents } = useShipmentEvents(mayBeClosedByDispute ? shipment?.id : undefined);
+  const closedByDispute = mayBeClosedByDispute && isClosedByDispute(ShipmentStatus.COMPLETED, closureEvents);
 
   // MOVO-211 AC6: el transportista cuya asignación se cayó por falta de pago llega por el push
   // "Envío liberado". Ya no es parte del envío: ve solo por qué se liberó, la ruta y el paquete,
@@ -602,6 +610,7 @@ export default function ShipmentDetailScreen() {
             status={shipment.status}
             isReceiver={isReceiver}
             delayed={isTransitDelayed(shipment)}
+            closedByDispute={closedByDispute}
             compact
             testID="shipment-detail-status-badge"
           />
@@ -817,6 +826,17 @@ export default function ShipmentDetailScreen() {
                       : ""}
                     Movo lo está revisando y te va a avisar cuando se resuelva.
                   </Text>
+                  {shipment.dispute ? (
+                    <Pressable
+                      testID="shipment-detail-dispute-banner-link"
+                      accessibilityRole="link"
+                      onPress={() => router.push(`/disputes/${shipment.dispute!.id}` as Href)}
+                      hitSlop={8}
+                      className="self-start pt-0.5"
+                    >
+                      <Text className="font-sans-semibold text-small text-warning-700">Ver disputa ›</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -1023,6 +1043,11 @@ export default function ShipmentDetailScreen() {
                   header={<Eyebrow>Calificaciones</Eyebrow>}
                   testID="shipment-detail-ratings"
                 />
+              ) : null}
+
+              {/* MOVO-335: reclamo sobre el envío (o "Ver disputa" con una abierta), para las tres partes. */}
+              {isSender || isCarrier || isReceiver ? (
+                <DisputeEntryButton shipment={shipment} testID="shipment-detail-dispute-entry" />
               ) : null}
 
               {/* MOVO-324: entrada a soporte con este envío ya vinculado. */}

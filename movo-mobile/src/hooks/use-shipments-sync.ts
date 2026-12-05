@@ -9,7 +9,8 @@ const SHIPMENT_CHANGING_PUSH_TYPES: readonly string[] = ["dispute_opened", "disp
  *   de Inicio y "Estoy transportando");
  * - la lista de chats y los mensajes, cuyo `access` decide si el chat se puede leer: a favor del emisor el backend
  *   cierra el chat;
- * - "Mis ofertas", que calcula si una oferta aceptada sigue abierta según el estado del envío.
+ * - "Mis ofertas", que calcula si una oferta aceptada sigue abierta según el estado del envío;
+ * - MOVO-335: el expediente de la disputa y los requisitos del transportista (una disputa abierta lo bloquea).
  * Los viajes los refresca `useTripsSync`.
  */
 const SHIPMENT_QUERY_PREFIXES = [
@@ -21,6 +22,8 @@ const SHIPMENT_QUERY_PREFIXES = [
   ["chat", "list"],
   ["chat", "messages"],
   ["offers", "mine"],
+  ["disputes"],
+  ["carrier", "eligibility"],
 ] as const;
 
 /**

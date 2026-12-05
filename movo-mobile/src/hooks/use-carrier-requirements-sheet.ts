@@ -1,20 +1,24 @@
 import { KycStatus } from "@movo/shared/dist/types/user";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import type {
   CarrierRequirementsContext,
   CarrierRequirementsSheetProps,
 } from "../../components/carrier/carrier-requirements-checklist";
-import { carrierRequirementsFromError, type ChecklistRequirement } from "../lib/carrier-requirements";
+import {
+  carrierRequirementsFromError,
+  type ChecklistRequirement,
+  openDisputeIdFromError,
+} from "../lib/carrier-requirements";
 import { MP_CONNECT_STATUS_QUERY_KEY, useMpConnectStatus } from "./use-mp-connect";
 import { MY_PROFILE_QUERY_KEY, useMyProfile } from "./use-profile";
 
 /**
  * Sheet de requisitos ante el 403 del backend (MOVO-117 AC5). Una pantalla que ejecuta una
  * acción de transportista (ofertar, editar oferta, declarar o iniciar un viaje) le pasa a
- * `handleError` el error de la mutación: si es `CARRIER_LICENSE_NOT_APPROVED` o
- * `CARRIER_MP_ACCOUNT_NOT_LINKED` abre el sheet con `details.missingRequirements` y
+ * `handleError` el error de la mutación: si es un requisito (licencia, MP, deuda o, desde MOVO-335, una disputa
+ * abierta) abre el sheet con `details.missingRequirements` y
  * devuelve `true` (la pantalla no muestra además un error genérico); con cualquier otro
  * error —incluido un 502 `*_SERVICE_UNAVAILABLE`, que es para reintentar— devuelve `false`.
  *
@@ -30,6 +34,8 @@ export function useCarrierRequirementsSheet(context: CarrierRequirementsContext)
   const { data: profile } = useMyProfile();
   const { data: mp } = useMpConnectStatus();
   const [missing, setMissing] = useState<ChecklistRequirement[] | null>(null);
+  // MOVO-335: la disputa que bloquea (`CARRIER_DISPUTE_OPEN`), para el CTA "Ver disputa".
+  const [openDisputeId, setOpenDisputeId] = useState<string | null>(null);
   // El sheet se anima al cerrar: `missing` se conserva para no vaciar la checklist a mitad
   // de la animación, y `visible` es lo que realmente lo abre y cierra.
   const [visible, setVisible] = useState(false);
@@ -39,6 +45,7 @@ export function useCarrierRequirementsSheet(context: CarrierRequirementsContext)
       const required = carrierRequirementsFromError(error);
       if (!required) return false;
       setMissing(required);
+      setOpenDisputeId(openDisputeIdFromError(error));
       setVisible(true);
       void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: MP_CONNECT_STATUS_QUERY_KEY });
@@ -63,6 +70,7 @@ export function useCarrierRequirementsSheet(context: CarrierRequirementsContext)
     onPressLicense: () => router.push({ pathname: "/license-kyc", params: { status: licenseStatusParam ?? undefined } }),
     onPressMp: () => router.push("/profile/payments?tab=methods"),
     onPressDebt: () => router.push("/profile/payments?tab=balance&pay=1"),
+    onPressDispute: openDisputeId ? () => router.push(`/disputes/${openDisputeId}` as Href) : undefined,
   };
 
   return { handleError, sheetProps };

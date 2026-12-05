@@ -132,6 +132,13 @@ describe("salida del in_transit demorado (Postgres, MOVO-278)", () => {
       expect(await app.db.dispute.findMany({ where: { shipmentId: overdue.shipmentId } })).toEqual([
         expect.objectContaining({ reason: "transit_anomaly", openedBy: null, status: "open" }),
       ]);
+      // MOVO-335: la push lleva el id de la disputa para abrir el expediente en el mobile.
+      const [created] = await app.db.dispute.findMany({ where: { shipmentId: overdue.shipmentId } });
+      expect(notifications.sendPush).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { type: "dispute_opened", disputeId: created?.id, shipmentId: overdue.shipmentId },
+        })
+      );
 
       expect(await service().disputeOverdueFlaggedShipments()).toEqual({ disputedCount: 0, errorsCount: 0 });
       expect(await app.db.shipmentEvent.count({ where: { toStatus: ShipmentStatus.DISPUTED } })).toBe(1);

@@ -15,10 +15,14 @@ function usersClientWith(kyc: CarrierKycStatusResponse | null): UsersClient {
   };
 }
 
+const OPEN_DISPUTE_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
 function disputesWith(hasOpenDispute: boolean | Error) {
   return {
-    hasOpenDisputeAsCarrier: vi.fn(() =>
-      hasOpenDispute instanceof Error ? Promise.reject(hasOpenDispute) : Promise.resolve(hasOpenDispute),
+    findOpenDisputeIdAsCarrier: vi.fn(() =>
+      hasOpenDispute instanceof Error
+        ? Promise.reject(hasOpenDispute)
+        : Promise.resolve(hasOpenDispute ? OPEN_DISPUTE_ID : null),
     ),
   };
 }
@@ -42,7 +46,7 @@ describe("carrier-gate (MOVO-116, DD-036)", () => {
       });
       expect(deps.usersClient.findKycStatus).not.toHaveBeenCalled();
       expect(deps.paymentsClient.getCarrierMpAccountStatus).not.toHaveBeenCalled();
-      expect(deps.shipmentRepository.hasOpenDisputeAsCarrier).not.toHaveBeenCalled();
+      expect(deps.shipmentRepository.findOpenDisputeIdAsCarrier).not.toHaveBeenCalled();
     });
 
     it("sin identidad aprobada: CARRIER_NOT_VERIFIED aunque también falten los otros requisitos", async () => {
@@ -96,9 +100,10 @@ describe("carrier-gate (MOVO-116, DD-036)", () => {
         expect(error).toMatchObject({
           statusCode: 403,
           code: "CARRIER_DISPUTE_OPEN",
-          details: { missingRequirements: missing },
+          // MOVO-335: con el id de la disputa, para que la app abra el expediente.
+          details: { missingRequirements: missing, openDisputeId: OPEN_DISPUTE_ID },
         });
-        expect(deps.shipmentRepository.hasOpenDisputeAsCarrier).toHaveBeenCalledWith(CARRIER_ID);
+        expect(deps.shipmentRepository.findOpenDisputeIdAsCarrier).toHaveBeenCalledWith(CARRIER_ID);
       },
     );
 
@@ -245,6 +250,7 @@ describe("carrier-gate (MOVO-116, DD-036)", () => {
       expect(await resolveCarrierEligibility(deps, CARRIER_ID)).toEqual({
         identityApproved: true,
         missingRequirements: [],
+        openDisputeId: null,
         // MOVO-37: el saldo de la misma consulta, para el tope de deuda de los envíos en efectivo.
         debtBalanceArs: 0,
         // svc-users anterior a MOVO-265: no informa el estado de la cuenta.

@@ -627,7 +627,7 @@ describe("resolución de disputas (Postgres + Redis) — MOVO-337", () => {
       expect(sendPush).toHaveBeenCalledTimes(3);
       expect(pushTo(senderId)).toMatchObject({
         category: "disputes",
-        data: { type: "dispute_resolved", disputeId, shipmentId, outcome: "sender", result: "favorable", reasoning: REASONING, ratingPending: true },
+        data: { type: "dispute_resolved", disputeId, shipmentId, outcome: "sender", result: "favorable", ratingPending: true },
       });
       expect(pushTo(carrierId)?.data).toMatchObject({ result: "unfavorable", ratingPending: false });
       expect(pushTo(receiverId)?.data).toMatchObject({ result: "neutral", ratingPending: false });

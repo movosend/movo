@@ -506,7 +506,7 @@ export function createDisputeResolutionService(
     };
   }
 
-  /** Push a las tres partes (AC11): sin montos; el razonamiento viaja en `data`. Nunca lanza. */
+  /** Push a las tres partes (AC11): sin montos ni razonamiento (MOVO-364: la app no lo muestra). Nunca lanza. */
   async function notifyParties(
     dispute: DisputeRecord,
     shipment: Shipment,
@@ -549,7 +549,6 @@ export function createDisputeResolutionService(
               shipmentId: shipment.id,
               outcome: resolution.outcome,
               result,
-              reasoning: resolution.reasoning,
               ratingPending: isWinner,
             },
           });

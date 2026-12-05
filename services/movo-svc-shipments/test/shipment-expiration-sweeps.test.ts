@@ -413,6 +413,7 @@ describe("salida del in_transit demorado (MOVO-278, DD-045)", () => {
           expectedFrom: ShipmentStatus.IN_TRANSIT,
           // MOVO-334: disputa de sistema con la entidad nueva.
           dispute: {
+            id: expect.any(String),
             openedBy: null,
             openedByRole: null,
             reason: DisputeReason.TRANSIT_ANOMALY,
@@ -585,7 +586,7 @@ describe("expireUnpickedAssignedShipments: atribución del no-retiro (MOVO-270, 
     expect(repository.updateStatus).toHaveBeenCalledWith("s-1", ShipmentStatus.DISPUTED, null, expect.any(String), {
       expectedFrom: ShipmentStatus.ASSIGNED,
       // MOVO-334: disputa de sistema que no bloquea al transportista.
-      dispute: { openedBy: null, openedByRole: null, reason: DisputeReason.PICKUP_NO_SHOW, description: expect.any(String) },
+      dispute: { id: expect.any(String), openedBy: null, openedByRole: null, reason: DisputeReason.PICKUP_NO_SHOW, description: expect.any(String) },
     });
     expect(registerWithdrawalPenalty).not.toHaveBeenCalled();
     expect(notifications.sendPush).toHaveBeenCalledTimes(3);

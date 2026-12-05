@@ -8,7 +8,7 @@ import {
 } from "../src/config/dispute-resolution";
 import { estimateMpFeeArs } from "../src/config/commission";
 import { disputeResolutionEventReason } from "../src/config/dispute-resolution-reason";
-import { renderNotificationTrigger } from "../src/config/notification-templates";
+import { NOTIFICATION_TRIGGERS, renderNotificationTrigger } from "../src/config/notification-templates";
 
 describe("matriz de resolución de disputas (MOVO-337, DD-056)", () => {
   it.each([
@@ -96,6 +96,9 @@ describe("push disputeResolved", () => {
     expect(winner.body).toContain("a tu favor");
     expect(winner.body).toContain("calificar");
     expect(winner.body).not.toMatch(/\$|\d/);
+    // MOVO-364: la app no muestra el razonamiento, así que la push no lo promete.
+    expect(winner.body).toBe("Se resolvió a tu favor. Tocá para ver el resultado y calificar la experiencia");
+    expect(NOTIFICATION_TRIGGERS.disputeResolved.displayCopy.body).toBe("Resolvimos la disputa de tu envío. Tocá para ver el resultado.");
     expect(renderNotificationTrigger("disputeResolved", { result: "unfavorable", ratingPending: false }).body).not.toContain("calificar");
     expect(renderNotificationTrigger("disputeResolved", { result: "neutral", ratingPending: false }).body).toContain("ibas a recibir");
   });

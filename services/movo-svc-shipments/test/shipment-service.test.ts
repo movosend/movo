@@ -105,6 +105,7 @@ function fakeRepository(overrides: Partial<ShipmentRepository> = {}): ShipmentRe
     findInTransitUnflagged: vi.fn().mockResolvedValue([]),
     flagTransitAnomaly: vi.fn().mockResolvedValue(true),
     hasOpenDisputeAsCarrier: vi.fn().mockResolvedValue(false),
+    findOpenDisputeIdAsCarrier: vi.fn().mockResolvedValue(null),
     hasActiveShipmentsForUser: vi.fn().mockResolvedValue({ hasActiveDispute: false, hasActiveShipments: false }),
     countCompletedTransactions: vi.fn().mockResolvedValue({ asSender: 0, asCarrier: 0 }),
     countDeliveredAsCarrierByIds: vi.fn().mockResolvedValue(new Map()),
