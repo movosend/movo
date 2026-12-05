@@ -164,6 +164,28 @@ describe("OpenDisputeScreen (MOVO-335)", () => {
     });
   });
 
+  it("volver al paso 1 para cambiar el motivo conserva la descripción y las fotos", async () => {
+    const { getByTestId } = await renderScreen();
+
+    await fillReasonAndText(getByTestId);
+    await press(getByTestId("open-dispute-form-add-photo"));
+    const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)?.[2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.text === "Elegir de la galería")?.onPress?.();
+    });
+    await press(getByTestId("open-dispute-back"));
+    await press(getByTestId(`open-dispute-reason-${DisputeReason.OTHER}`));
+    await press(getByTestId("open-dispute-continue"));
+
+    expect(getByTestId("open-dispute-form-text").props.value).toBe("  La caja llegó aplastada  ");
+    await press(getByTestId("open-dispute-form-submit"));
+    expect(mockOpen).toHaveBeenCalledWith("shp_1", {
+      reason: DisputeReason.OTHER,
+      description: "La caja llegó aplastada",
+      photoKeys: ["disputes/shp_1/1.jpg"],
+    });
+  });
+
   it("si la abre el transportista, la confirmación le habla a él", async () => {
     mockUserId = "carrier-1";
     const { getByTestId, getByText } = await renderScreen();

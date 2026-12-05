@@ -109,7 +109,8 @@ export function ShipmentRow({
         </View>
       ) : (
         <Text className="ml-2 font-sans text-small text-fg-2">
-          {shipmentStatusLabel(shipment.status, { isReceiver })}
+          {/* MOVO-365: un `completed` por la resolución de una disputa, sin entrega, no dice "Completado". */}
+          {shipment.closedByDispute ? "Cerrado por disputa" : shipmentStatusLabel(shipment.status, { isReceiver })}
         </Text>
       )}
     </Pressable>

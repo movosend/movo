@@ -24,7 +24,7 @@ const TERMINAL_CODES: readonly string[] = ["DISPUTE_WINDOW_EXPIRED", "DISPUTE_NO
 /**
  * MOVO-335: apertura de una disputa por una de las partes. Dos pasos (motivo, y descripción con fotos) y una pantalla
  * de confirmación. El borrador vive en esta pantalla: salir lo descarta (las fotos ya subidas las borra el sweep de
- * huérfanas del backend).
+ * huérfanas del backend). Volver al paso 1 no: el formulario queda montado y oculto, con su texto y sus fotos.
  */
 export default function OpenDisputeScreen() {
   const colors = useThemeColors();
@@ -212,7 +212,8 @@ export default function OpenDisputeScreen() {
                 disabled={reason === null}
               />
             </View>
-          ) : (
+          ) : null}
+          <View style={{ display: step === 2 ? "flex" : "none" }}>
             <DisputeEvidenceForm
               testID="open-dispute-form"
               shipmentId={shipment.id}
@@ -223,7 +224,7 @@ export default function OpenDisputeScreen() {
               errorMessage={errorMessage}
               onSubmit={(input) => void handleSubmit(input)}
             />
-          )}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
