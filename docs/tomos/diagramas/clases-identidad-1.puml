@@ -1,9 +1,10 @@
-@startuml clases-identidad
+@startuml clases-identidad-1
 ' Dominio de identidad (movo-svc-users). Atributos del esquema Prisma; operaciones de auth.service, kyc.service y users.service.
 hide circle
 skinparam linetype ortho
-skinparam nodesep 40
-skinparam ranksep 40
+
+skinparam nodesep 24
+skinparam ranksep 30
 
 class User <<movo>> {
   id : UUID
@@ -67,30 +68,6 @@ class Address {
   long : Decimal
   isDefault : Boolean
 }
-class AccountSanction {
-  type : AccountSanctionType
-  reason : String
-  startedAt : DateTime
-  endsAt : DateTime
-  liftedAt : DateTime
-  closedCause : AccountSanctionClosedCause
-}
-class DeviceKey {
-  publicKey : String
-  updatedAt : DateTime
-}
-class UserBlock {
-  createdAt : DateTime
-}
-class UserReport {
-  reason : ReportReason
-  details : String
-  status : ReportStatus
-}
-class UserReportEntry {
-  details : String
-  createdAt : DateTime
-}
 
 User "1" *-- "1..*" UserRoleGrant : tiene
 UserRoleGrant ..> UserRole
@@ -99,9 +76,4 @@ User "1" *-- "0..1" DriversLicense
 KycVerification "0..1" <-- DriversLicense : se origina en
 User "1" *-- "0..1" VehicleProfile
 User "1" *-- "0..*" Address
-User "1" *-- "0..*" AccountSanction : recibe
-User "1" *-- "0..1" DeviceKey : firma el handshake con
-User "1" --> "0..*" UserBlock : bloquea
-User "1" --> "0..*" UserReport : reporta
-UserReport "1" *-- "1..*" UserReportEntry
 @enduml

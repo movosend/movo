@@ -101,9 +101,37 @@ def escribir(ident: str, enum: str, archivo: str, inicial: str, etiquetas: dict)
     (SALIDA / f"{ident}.puml").write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
 
+# El grafo completo del envío (11 estados, 30 transiciones) no entra legible en una página A4: se parte en dos figuras que
+# comparten `assigned`. Parte 1: hasta la asignación; parte 2: del retiro al cierre. Cada transición cae en la parte de su origen.
+ENVIO_PARTES = {
+    "estados-envio-1": {"origenes": {"awaiting_receiver_confirmation", "rejected_by_receiver", "published", "assignment_pending", "assigned_unfunded"},
+                        "extra": {("assigned", "cancelled"), ("assigned", "published"), ("assigned", "assigned_unfunded")}, "inicio": "awaiting_receiver_confirmation"},
+    "estados-envio-2": {"origenes": {"in_transit", "delivered", "completed", "disputed"},
+                        "extra": {("assigned", "in_transit"), ("assigned", "disputed"), ("assigned", "cancelled")}, "inicio": "assigned"},
+}
+
+
+def escribir_envio_partes() -> None:
+    aristas, estados = parsear(DOM / "shipment-state-machine.ts", "ShipmentStatus")
+    for ident, cfg in ENVIO_PARTES.items():
+        sel = [a for a in aristas if a[0] in cfg["origenes"] or (a[0], a[1]) in cfg["extra"]]
+        usados = {a[0] for a in sel} | {a[1] for a in sel}
+        lineas = [f"@startuml {ident}", "hide empty description", "skinparam linetype spline", "skinparam ArrowFontSize 11",
+                  "skinparam StateFontSize 12", "skinparam nodesep 24", "skinparam ranksep 36"]
+        if "cancelled" in usados:
+            lineas.append("state cancelled <<terminal>>")
+        lineas.append(f"[*] --> {cfg['inicio']}")
+        for o, d, t in sel:
+            txt = ETIQUETAS_ENVIO.get((o, d), etiqueta(t)).replace("\n", "\\n")
+            lineas.append(f"{o} --> {d}" + (f" : {txt}" if txt else ""))
+        lineas.append("cancelled --> [*]")
+        lineas.append("@enduml")
+        (SALIDA / f"{ident}.puml").write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     SALIDA.mkdir(parents=True, exist_ok=True)
-    escribir("estados-envio", "ShipmentStatus", "shipment-state-machine.ts", "awaiting_receiver_confirmation", ETIQUETAS_ENVIO)
+    escribir_envio_partes()
     escribir("estados-oferta", "OfferStatus", "offer-state-machine.ts", "pending", ETIQUETAS_OFERTA)
 
 

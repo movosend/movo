@@ -346,6 +346,10 @@ figcaption {
 .apaisada figure img { max-width: 100%; max-height: 118mm; }
 .apaisada table { font-size: 7.8pt; }
 figure.pagina-completa img { max-height: 225mm; }
+/* Figura que sola pasa a una página apaisada (build.py: apaisar_figura): ocupa la hoja entera. */
+figure.apaisada { page: apaisada; margin: 0; break-after: page; }
+figure.apaisada > p { margin: 3mm 0 0; font-size: 8pt; color: var(--ink-600); text-align: center; }
+figure.apaisada img { max-width: 100%; max-height: 148mm; }
 
 /* ─────────────────────────────── Bloques destacados ─────────────────────────────── */
 

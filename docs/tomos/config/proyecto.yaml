@@ -56,23 +56,29 @@ integrantes:
     email: pedro.yorlano@gmail.com
     foto: assets/equipo/pedro.jpg
 
-# Página "El equipo" del final de cada tomo. Texto editable: el titular, la bajada y los párrafos salen de acá.
+# Página "El equipo" del final de cada tomo: la carta del TextEdit en el escritorio de macOS
+# (plantillas/_equipo_escritorio.html.j2). Título, párrafos y firma salen de acá.
 equipo:
-  titular: ["Cinco estudiantes,", "un solo equipo."]
+  titulo: De nosotros, para nosotros.
   parrafos:
     - >-
-      Movo empezó con una pregunta: ¿por qué enviar algo a otro lado tendría que depender de si vivís cerca de una
-      sucursal? Nuestra respuesta fue una red de personas que se mueven y aprovechan el camino para llevar los
-      paquetes de otros.
+      Sabemos que puede sonar un poco cliché, pero lo creemos de verdad: a partir de este momento nos convertimos en
+      la nueva generación de profesionales de este país. Y es algo que no podemos minimizar: somos quienes van a
+      construir el futuro de la Argentina y del mundo.
     - >-
-      La construimos entre cinco. Sin jerarquías fijas y sin silos: los cinco somos, ante todo, desarrolladores,
-      las decisiones técnicas se toman en equipo y el rol de Scrum Master rotó cada mes para que todos viviéramos
-      las dos perspectivas.
+      La ingeniería toma algo increíble, que es la enorme capacidad del ser humano para imaginar, resolver y crear, y
+      la convierte en bienestar, innovación y progreso para la gente. De ahora en adelante, hacer esto también es
+      nuestra responsabilidad, y no podríamos estar más orgullosos de eso. Nos va a costar, nos va a frustrar, pero
+      vamos a seguir aprendiendo y no tenemos ninguna duda de que vamos a lograr todo lo que nos propongamos.
     - >-
-      Hubo bloqueos de proveedores, rediseños y sprints que no cerraron como esperábamos. También hubo un sistema que
-      funciona de punta a punta y una feria donde Movo llegó entre los tres finalistas. Lo que más nos enorgullece no
-      cabe en un tomo: lo hicimos juntos.
-  cierre: Cinco personas. Un proyecto. Logística para personas.
+      Lo decimos porque nos vimos trabajar mucho. Cinco personas así juntas, con esta capacidad, no son la norma.
+      Tenemos un potencial enorme y futuros increíbles por delante. Y sabemos que estamos destinados a cosas inmensas.
+    - >-
+      Terminar la carrera juntos es un privilegio. Y más allá de Movo, nos llevamos esto: haber terminado el proyecto
+      más grande de nuestras vidas hasta hoy junto a nuestros mejores amigos.
+    - >-
+      A seguir creciendo, aprendiendo y disfrutando juntos todo lo increíble que tiene la vida.
+  firma: Nosotros
 
 # Datos de la edición para la página de créditos. Los campos vacíos no se muestran: completarlos cuando se defina
 # la impresión (pie de imprenta y papel).

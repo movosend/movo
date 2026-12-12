@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Movo · {{ tomo.numero_largo }} · Tapas A3</title>
+{# Tapa y contratapa de un tomo para imprimir sueltas en papel grueso: cada una en su hoja A3, con la A4 centrada,
+   sangrado (el fondo y los puntos pasan el corte) y marcas de corte en las esquinas. Se corta a A4 (210 x 297 mm). #}
+{% set x0 = (297 - 210) / 2 %}
+{% set y0 = (420 - 297) / 2 %}
+<style>
+  @page { size: 297mm 420mm; margin: 0; }
+  html, body { margin: 0; padding: 0; font-family: "Inter", sans-serif; font-variant-numeric: tabular-nums; font-feature-settings: "cv11", "ss01"; }
+  .hoja { position: relative; width: 297mm; height: 420mm; overflow: hidden; break-after: page; }
+  .hoja:last-child { break-after: auto; }
+  .sangrado { position: absolute; left: {{ x0 - sangrado }}mm; top: {{ y0 - sangrado }}mm; width: {{ 210 + 2 * sangrado }}mm;
+    height: {{ 297 + 2 * sangrado }}mm; background: {{ tapa.color }}; overflow: hidden; }
+  .a4 { position: absolute; left: {{ sangrado }}mm; top: {{ sangrado }}mm; width: 210mm; height: 297mm; color: {{ fg }}; }
+  .tp-frente, .tp-contra { left: 0; top: 0; }
+  .tp-frente .dots { overflow: visible; }
+{% include '_tapa.css.j2' %}
+  .corte { position: absolute; background: #000; }
+  .rotulo { position: absolute; left: {{ x0 }}mm; width: 210mm; top: {{ y0 + 297 + 14 }}mm; text-align: center;
+    font: 400 7pt/1.4 "JetBrains Mono"; color: #555; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+{% for cara in ["frente", "contra"] %}
+<div class="hoja">
+  <div class="sangrado"><div class="a4">
+    {% if cara == "frente" %}{% include '_tapa_frente.html.j2' %}{% else %}{% include '_tapa_contra.html.j2' %}{% endif %}
+  </div></div>
+  {# Marcas de corte: líneas finas en la prolongación de cada borde de la A4, separadas del sangrado. #}
+  {% set sep = sangrado + 2 %}
+  {% set largo = 8 %}
+  {% for x in [x0, x0 + 210] %}
+    <div class="corte" style="left: {{ x }}mm; top: {{ y0 - sep - largo }}mm; width: .4pt; height: {{ largo }}mm"></div>
+    <div class="corte" style="left: {{ x }}mm; top: {{ y0 + 297 + sep }}mm; width: .4pt; height: {{ largo }}mm"></div>
+  {% endfor %}
+  {% for y in [y0, y0 + 297] %}
+    <div class="corte" style="top: {{ y }}mm; left: {{ x0 - sep - largo }}mm; height: .4pt; width: {{ largo }}mm"></div>
+    <div class="corte" style="top: {{ y }}mm; left: {{ x0 + 210 + sep }}mm; height: .4pt; width: {{ largo }}mm"></div>
+  {% endfor %}
+  <div class="rotulo">Movo · {{ tomo.numero_largo }} · {{ "Tapa" if cara == "frente" else "Contratapa" }} · A4 210 × 297 mm · sangrado {{ sangrado }} mm · imprimir al 100 %</div>
+</div>
+{% endfor %}
+</body>
+</html>

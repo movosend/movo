@@ -7,6 +7,7 @@ Uso:
     python3 docs/tomos/build.py            # todos los tomos
     python3 docs/tomos/build.py tomo-1     # un tomo
     python3 docs/tomos/build.py --html     # solo HTML intermedio (más rápido para revisar)
+    python3 docs/tomos/build.py --tapas-a3 # solo tapa y contratapa en A3 con sangrado y marcas de corte
 
 Requisitos: pandoc, Java 11+ (PlantUML), graphviz, Python con weasyprint, jinja2, pyyaml,
 beautifulsoup4. Las fuentes Inter y JetBrains Mono tienen que estar instaladas en el sistema.
@@ -255,6 +256,12 @@ def numerar(doc: dict, html: str, figuras: list, tablas: list) -> tuple[str, lis
             heredadas = [c for c in img.get("class", []) if c in propias]
             if heredadas:
                 fig["class"] = fig.get("class", []) + heredadas
+            if apaisar_figura(img.get("src", ""), fig, heredadas):
+                fig["class"] = fig.get("class", []) + ["apaisada"]
+                # La línea "Fuente: ..." que sigue a la figura viaja con ella, para no quedar sola en la página siguiente.
+                sig = fig.find_next_sibling()
+                if sig is not None and sig.name == "p" and sig.get_text(strip=True).startswith("Fuente:"):
+                    fig.append(sig.extract())
 
     nt = 0
     for cap in cuerpo.find_all("caption"):
@@ -273,6 +280,27 @@ def numerar(doc: dict, html: str, figuras: list, tablas: list) -> tuple[str, lis
     proteger_tickets(soup, cuerpo)
     salida = "".join(str(c) for c in cuerpo.contents)
     return salida, secciones
+
+
+def apaisar_figura(src: str, fig, propias: list[str]) -> bool:
+    """¿Conviene pasar el diagrama a una página apaisada para que se lea? Compara el tamaño con que se imprimiría el texto
+    del SVG en vertical (160 mm de ancho útil) y en apaisado (255 x 148 mm). Pasa si en vertical queda por debajo de
+    PT_MINIMO y el apaisado lo deja legible y claramente mejor. Las figuras que ya van en una sección apaisada se dejan."""
+    if not src.endswith(".svg") or "apaisada" in propias or fig.find_parent(class_="apaisada"):
+        return False
+    ruta = DIAG_OUT / Path(src).name
+    if not ruta.exists():
+        return False
+    txt = ruta.read_text(encoding="utf-8", errors="ignore")
+    vb = re.search(r'viewBox="[\d.\- ]*? ([\d.]+) ([\d.]+)"', txt[:1500])
+    tam = [float(x) for x in re.findall(r'font-size="([\d.]+)"', txt)]
+    if not vb or not tam:
+        return False
+    base = max(set(tam), key=tam.count)  # tamaño de fuente más usado, en px del SVG
+    w, h = (float(v) * 25.4 / 96 for v in vb.groups())
+    pt = lambda ancho, alto: base * min(ancho / w, alto / h, 1) * 0.75
+    vertical, apaisado = pt(160, 210), pt(255, 148)
+    return vertical < PT_MINIMO and apaisado >= PT_MINIMO and apaisado >= 1.2 * vertical
 
 
 # ─────────────────────────────── Tomos ───────────────────────────────
@@ -357,6 +385,31 @@ def construir_tapa(tomo: dict, cfg: dict, proyecto: dict, paginas: int, destino:
     return pdf
 
 
+SANGRADO_MM = 3
+
+
+def construir_tapas_a3(tomo: dict, cfg: dict, proyecto: dict, destino: Path) -> Path:
+    """PDF de tapa y contratapa sueltas para papel grueso: dos hojas A3 con la A4 centrada, sangrado y marcas de corte."""
+    from weasyprint import HTML
+
+    sys.path.insert(0, str(RAIZ / "herramientas"))
+    import motivos
+
+    t = cfg["tapa"]
+    # Los puntos pasan el corte por el borde inferior y el derecho, igual que en el plano de tapa dura.
+    puntos = motivos.puntos_tapa(SANGRADO_MM * 2, 210 + SANGRADO_MM, 297 + SANGRADO_MM, t["acento"])
+    ctx = contexto_tapa(tomo, cfg, proyecto, puntos)
+    ctx.update(p=proyecto, tomo=tomo, sangrado=SANGRADO_MM)
+    html = entorno().get_template("tapa-a3.html.j2").render(**ctx)
+    ruta_html = RAIZ / f"_{tomo['id']}-tapas-a3.html"
+    ruta_html.write_text(html, encoding="utf-8")
+    destino.mkdir(parents=True, exist_ok=True)
+    pdf = destino / f"Movo - {tomo['numero_largo']} - Tapas A3.pdf"
+    HTML(filename=str(ruta_html), base_url=str(RAIZ)).write_pdf(str(pdf))
+    ruta_html.unlink()
+    return pdf
+
+
 def preparar_documento(tomo_dir: Path, ref: dict, n: int, figuras: list, tablas: list) -> dict:
     doc_dir = tomo_dir / ref["dir"]
     meta = cargar_yaml(doc_dir / "meta.yaml")
@@ -394,6 +447,13 @@ def preparar_documento(tomo_dir: Path, ref: dict, n: int, figuras: list, tablas:
 
 
 EDICIONES = ("digital", "impresa")
+# Edición impresa: los bloques de color de las carátulas, los separadores y la página del equipo llegan a la hoja entera en
+# la digital (full bleed). Una impresora común no imprime los últimos 4 a 5 mm, así que en la impresa se vuelven tarjetas
+# con este margen parejo y esquinas redondeadas.
+# Tamaño mínimo (pt) del texto de un diagrama una vez impreso: por debajo, el diagrama pasa a una página apaisada si ahí se lee.
+PT_MINIMO = 5.5
+MARGEN_IMPRESA_MM = 10
+RADIO_TARJETA_MM = 5
 
 
 def construir_tomo(tomo_id: str, cfg: dict, proyecto: dict, solo_html: bool, ediciones=EDICIONES) -> list[Path]:
@@ -412,17 +472,21 @@ def construir_tomo(tomo_id: str, cfg: dict, proyecto: dict, solo_html: bool, edi
     sys.path.insert(0, str(RAIZ / "herramientas"))
     import motivos
     palabras = tomo["titulo"].split(" ", 1)
-    ctx_tapa = contexto_tapa(tomo, cfg, proyecto, motivos.puntos_tapa(0, 210, 297, cfg["tapa"]["acento"])) if cfg.get("tapa") else {}
     BUILD.mkdir(exist_ok=True)
     generados = []
     for ed in ediciones:
+        pt = (motivos.puntos_tapa(0, 210, 297, cfg["tapa"]["acento"]) if ed == "digital" else
+              motivos.puntos_tapa(0, 210, 297, cfg["tapa"]["acento"], inset_mm=MARGEN_IMPRESA_MM, radio_mm=RADIO_TARJETA_MM))
+        ctx_tapa = contexto_tapa(tomo, cfg, proyecto, pt) if cfg.get("tapa") else {}
         html = entorno().get_template("tomo.html.j2").render(
             **{**ctx_tapa, "t1": palabras[0], "t2": palabras[1] if len(palabras) > 1 else "",
                "romano": tomo["numero_largo"].replace("Tomo ", "")},
             edicion=ed, p=proyecto, tomo=tomo, todos_tomos=cfg["tomos"], documentos=documentos,
             figuras=figuras, tablas=tablas, indices_figuras_tablas=cfg.get("indices_figuras_tablas", False),
             fecha_larga=fecha_larga(fecha), fecha_mes=fecha_larga(fecha), fecha_dia=fecha_dia(fecha),
-            puntos_interior=motivos.puntos_interior())
+            puntos_interior=(motivos.puntos_interior() if ed == "digital" else
+                             motivos.puntos_interior(inset_mm=MARGEN_IMPRESA_MM, radio_mm=RADIO_TARJETA_MM)),
+            margen_impresa=MARGEN_IMPRESA_MM, radio_tarjeta=RADIO_TARJETA_MM)
         ruta_html = RAIZ / f"_{tomo_id}.html"  # en la raíz para que las rutas relativas resuelvan
         ruta_html.write_text(html, encoding="utf-8")
         (BUILD / f"{tomo_id}-{ed}.html").write_text(html, encoding="utf-8")
@@ -441,6 +505,7 @@ def construir_tomo(tomo_id: str, cfg: dict, proyecto: dict, solo_html: bool, edi
         generados.append(pdf)
         if ed == "impresa" and cfg.get("tapa"):
             construir_tapa(tomo, cfg, proyecto, len(doc.pages), destino)
+            construir_tapas_a3(tomo, cfg, proyecto, destino)
     return generados
 
 
@@ -460,6 +525,12 @@ def main() -> None:
             raise SystemExit(f"Edición desconocida: {e} (digital | impresa)")
     cfg = cargar_yaml(RAIZ / "config" / "tomos.yaml")
     proyecto = cargar_yaml(RAIZ / "config" / "proyecto.yaml")
+    if "--tapas-a3" in sys.argv:
+        # Solo las tapas A3 (no rearma los tomos): salida/impresa/Movo - Tomo N - Tapas A3.pdf
+        for t in cfg["tomos"]:
+            if not args or t["id"] in args:
+                print(f"  {construir_tapas_a3(t, cfg, proyecto, SALIDA / 'impresa').relative_to(RAIZ)}")
+        return
     renderizar_diagramas()
     for t in cfg["tomos"]:
         if args and t["id"] not in args:

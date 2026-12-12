@@ -1,0 +1,68 @@
+{# El equipo: escritorio de macOS con las fotos del equipo y la carta en TextEdit (propuesta-equipo/gen_ventanas.py).
+   Digital: la pantalla es la hoja entera. Impresa: la tarjeta lima con el margen y el radio de la edición impresa.
+   La escena mide 178 × 262 mm en las dos y queda centrada debajo de la barra de menús. #}
+{% if edicion == 'digital' %}{% set x0, y0, w, h, radio = 0, 0, 210, 297, 0 %}
+{% else %}{% set x0, y0, w, h, radio = margen_impresa, margen_impresa, 210 - 2 * margen_impresa, 297 - 2 * margen_impresa, radio_tarjeta %}{% endif %}
+<div class="pantalla" style="left:{{ x0 }}mm;top:{{ y0 }}mm;width:{{ w }}mm;height:{{ h }}mm;border-radius:{{ radio }}mm">
+  <div class="menubar" style="border-radius:{{ radio }}mm {{ radio }}mm 0 0"><svg class="manzana" viewBox="0 0 170 200"><path fill="#0A0A0B" d="M150.4 170.2c-8.6 12.6-17.6 25.1-31.8 25.4-13.9.3-18.4-8.3-34.4-8.3s-21 8-34.1 8.6c-13.7.5-24.1-13.6-32.8-26.1C-.4 144.2-14 97.9 4.3 66.3c9.1-15.7 25.3-25.6 42.9-25.9 13.4-.3 26.1 9 34.3 9s23.6-11.1 39.8-9.5c6.8.3 25.8 2.7 38 20.6-1 .6-22.7 13.3-22.4 39.6.3 31.5 27.6 42 27.9 42.1-.3.7-4.4 15-14.4 29.4zM110.7 0c1.5 13.3-3.9 26.7-11.8 36.3-8 9.6-21 17-33.8 16-1.7-13 4.7-26.6 12.1-35.1C85.4 7.6 99.1.7 110.7 0z"/></svg><b>Vista Previa</b><span>Archivo</span><span>Edición</span><span>Visualización</span><span>Ir</span><span>Herramientas</span><span>Ventana</span><span>Ayuda</span>
+    <div class="der"><img src="assets/logos/movo-marca.svg" alt="">
+      <svg viewBox="0 0 24 24" style="width:3.4mm;height:3.4mm"><path fill="none" stroke="#0A0A0B" stroke-width="2.4" stroke-linecap="round" d="M3 9.5a13 13 0 0 1 18 0M6.2 12.8a8.4 8.4 0 0 1 11.6 0M9.4 16a3.8 3.8 0 0 1 5.2 0"/><circle cx="12" cy="19.2" r="1.5" fill="#0A0A0B"/></svg>
+      <svg viewBox="0 0 30 14" style="width:5.6mm;height:2.6mm"><rect x=".7" y=".7" width="25" height="12.6" rx="3.4" fill="none" stroke="#0A0A0B" stroke-opacity=".5" stroke-width="1.2"/><rect x="2.6" y="2.6" width="8" height="8.8" rx="1.8" fill="#E5484D"/><path d="M27.6 4.8c1.2.4 1.2 4 0 4.4z" fill="#0A0A0B" fill-opacity=".5"/></svg>
+      <span style="margin-right:0">jue 17 dic&nbsp;&nbsp;16:00</span></div></div>
+  <div class="escena" style="left:{{ (w - 178) / 2 }}mm;top:{{ 5.6 + (h - 5.6 - 262) / 2 }}mm;width:178mm;height:262mm">
+  <div class="win atras" style="left:0mm;top:0mm;width:45.5mm">
+    <div class="barra"><div class="semaforo"><i></i><i></i><i></i></div>
+      <div class="titulo">foto_FINAL_v3_ahora_si.HEIC<small>4284 × 5712</small></div><div class="iconos"></div></div>
+    <div class="lienzo" style="height:60.7mm;background-image:url(assets/equipo/escritorio/espejo.jpg);"></div>
+  </div>
+  <div class="win atras" style="left:48.5mm;top:3mm;width:81mm">
+    <div class="barra"><div class="semaforo"><i></i><i></i><i></i></div>
+      <div class="titulo">alena_sosteniendo_el_proyecto (y el celu).HEIC<small>4160 × 3120</small></div><div class="iconos"><svg viewBox="0 0 24 24"><g fill="none" stroke="#5E5E63" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/></g><circle cx="12" cy="7.6" r="1.1" fill="#5E5E63"/></svg><svg viewBox="0 0 24 24"><g fill="none" stroke="#5E5E63" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 9.5H6.5v11h11v-11h-2M12 3v11M8.8 6.2 12 3l3.2 3.2"/></g></svg></div></div>
+    <div class="lienzo" style="height:60.7mm;background-image:url(assets/equipo/escritorio/selfie.jpg);"></div>
+  </div>
+  <div class="win atras" style="left:132.5mm;top:1mm;width:45.5mm">
+    <div class="barra"><div class="semaforo"><i></i><i></i><i></i></div>
+      <div class="titulo">cumple_agus_teambuilding.HEIC<small>3024 × 4032</small></div><div class="iconos"></div></div>
+    <div class="lienzo" style="height:60.7mm;background-image:url(assets/equipo/escritorio/noche.jpg);"></div>
+  </div>
+  <div class="win atras" style="left:2mm;top:75mm;width:72mm">
+    <div class="barra"><div class="semaforo"><i></i><i></i><i></i></div>
+      <div class="titulo">foto_oficial (copia) (copia) (2).HEIC<small>4284 × 3941</small></div><div class="iconos"><svg viewBox="0 0 24 24"><g fill="none" stroke="#5E5E63" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/></g><circle cx="12" cy="7.6" r="1.1" fill="#5E5E63"/></svg><svg viewBox="0 0 24 24"><g fill="none" stroke="#5E5E63" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 9.5H6.5v11h11v-11h-2M12 3v11M8.8 6.2 12 3l3.2 3.2"/></g></svg><svg viewBox="0 0 24 24"><g fill="none" stroke="#5E5E63" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.6 15.4.6-2.4 5.2-5.2 1.8 1.8-5.2 5.2z"/></g></svg></div></div>
+    <div class="lienzo" style="height:66.2mm;background-image:url(assets/equipo/escritorio/grupo-recorte.jpg);background-size:100% 100%"></div>
+  </div>
+  <div class="win atras" style="left:77mm;top:77mm;width:50mm">
+    <div class="barra"><div class="semaforo"><i></i><i></i><i></i></div>
+      <div class="titulo">IMG_6267_esta_va.HEIC<small>2619 × 4655</small></div><div class="iconos"><svg viewBox="0 0 24 24"><g fill="none" stroke="#5E5E63" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/></g><circle cx="12" cy="7.6" r="1.1" fill="#5E5E63"/></svg></div></div>
+    <div class="lienzo" style="height:62mm;background-image:url(assets/equipo/escritorio/jardin.jpg);background-position:50% 85%"></div>
+  </div>
+
+  <div class="icono" style="left:139mm;top:84mm">
+    <svg viewBox="0 0 64 52"><path d="M2 8a4 4 0 0 1 4-4h17l5 5h30a4 4 0 0 1 4 4v33a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#3D9BF0"/><path d="M2 15a4 4 0 0 1 4-4h52a4 4 0 0 1 4 4v31a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#6BB8F7"/></svg>
+    <span class="sel">node_modules</span><span class="peso">1,4 GB</span>
+  </div>
+  <div class="icono" style="left:139mm;top:114mm">
+    <svg viewBox="0 0 64 52"><rect x="4" y="6" width="56" height="40" rx="3" fill="#fff" stroke="#C9C9CE"/><rect x="10" y="12" width="44" height="26" rx="1.5" fill="#C6F24A"/><circle cx="32" cy="25" r="7" fill="#0A0A0B"/><circle cx="32" cy="25" r="3.6" fill="#C6F24A"/></svg>
+    <span>defensa_17-12_NO_TOCAR.key</span>
+  </div>
+
+  <svg class="cursor" style="left:153.5mm;top:88mm" viewBox="0 0 14 21">
+    <path d="M1.6 1.6v15.6l3.9-3.7 2.5 5.9 2.7-1.1-2.5-5.8h5.4z" fill="#000" fill-opacity=".22" transform="translate(.5 .8)"/>
+    <path d="M1 1v15.6l3.9-3.7 2.5 5.9 2.7-1.1-2.5-5.8h5.4z" fill="#000" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>
+  </svg>
+
+  <div class="win" style="left:0;top:152mm;width:178mm;height:110mm">
+    <div class="barra"><div class="semaforo"><i class="r"></i><i class="a"></i><i class="v"></i></div>
+      <div class="titulo">el_equipo_def_DEF_este_va.rtf<small>Editado hace 3 sprints</small></div></div>
+    <div class="formato">
+      <span class="sel">¶</span><span class="sel">Inter</span><span class="sel">Regular</span><span class="sel">12</span>
+      <span class="grupo"><span class="bt"><b>B</b></span><span class="bt"><i>I</i></span><span class="bt"><u>U</u></span></span>
+      <span class="grupo"><span class="bt">≡</span><span class="bt">≡</span><span class="bt">≡</span></span>
+    </div>
+    <div class="hoja">
+      <h2 class="unnumbered" id="el-equipo" data-marcador="El equipo">{{ p.equipo.titulo }}</h2>
+      {% for t in p.equipo.parrafos %}<p>{{ t }}</p>
+      {% endfor %}<p class="firma">{{ p.equipo.firma }}<span class="caret"></span></p>
+    </div>
+  </div>
+  </div>
+</div>

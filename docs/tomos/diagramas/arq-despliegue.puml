@@ -1,8 +1,8 @@
 @startuml arq-despliegue
 ' Vista de despliegue: un ambiente por instancia EC2 (dev y prod), frontends en Vercel, DNS en Cloudflare.
 skinparam linetype ortho
-skinparam nodesep 40
-skinparam ranksep 56
+skinparam nodesep 20
+skinparam ranksep 24
 
 actor "Usuario" as USR
 cloud "Cloudflare\nDNS (modo DNS-only)" as CF
