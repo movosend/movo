@@ -662,6 +662,9 @@ export const shipmentsSchemas = {
             // MOVO-257: ofertas vigentes, solo para el emisor de un envío `published`;
             // `null` en cualquier otro caso (el receptor no ve ofertas).
             pendingOffersCount: { type: ["integer", "null"] },
+            // MOVO-365: `completed` por la resolución de una disputa sin haberse entregado
+            // (badge "Cerrado por disputa" en vez de "Completado").
+            closedByDispute: { type: "boolean" },
             // MOVO-275: el caller le pasó la recepción a otra persona (badge
             // "Transferido"). `null` en cualquier otro caso.
             transferredByMe: {

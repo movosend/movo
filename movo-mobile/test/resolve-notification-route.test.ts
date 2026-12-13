@@ -22,10 +22,17 @@ describe("resolveNotificationRoute (MOVO-281)", () => {
     "custody_delivery_confirmed",
     "trip_started",
     "carrier_nearby",
-    "dispute_opened",
-    "dispute_resolved",
   ])("%s abre el detalle del envío", (type) => {
     expect(resolveNotificationRoute({ type, shipmentId: "shp_1" })).toBe("/shipments/shp_1");
+  });
+
+  it.each(["dispute_opened", "dispute_resolved"])("MOVO-335: %s abre el expediente de la disputa", (type) => {
+    expect(resolveNotificationRoute({ type, disputeId: "dsp_1", shipmentId: "shp_1" })).toBe("/disputes/dsp_1");
+  });
+
+  it.each(["dispute_opened", "dispute_resolved"])("MOVO-335: %s sin disputeId (push vieja) abre el envío", (type) => {
+    expect(resolveNotificationRoute({ type, shipmentId: "shp_1" })).toBe("/shipments/shp_1");
+    expect(resolveNotificationRoute({ type })).toBeNull();
   });
 
   it("shipment_rejected abre la elección de otro receptor", () => {

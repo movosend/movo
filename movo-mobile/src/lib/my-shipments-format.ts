@@ -233,6 +233,10 @@ export function presentMyShipment(
 
     case ShipmentStatus.DELIVERED:
     case ShipmentStatus.COMPLETED:
+      // MOVO-365: un no-retiro o una demora resueltos a favor del transportista quedan `completed` sin haberse entregado.
+      if (shipment.closedByDispute) {
+        return withPill("closed_by_dispute", "Cerrado por disputa", { label: "CERRADO POR DISPUTA", tone: "neutral" });
+      }
       return withPill("delivered", "Entregado", { label: "ENTREGADO", tone: "success" });
 
     case ShipmentStatus.CANCELLED:

@@ -398,6 +398,22 @@ describe("Requisitos habilitantes del transportista (Postgres, MOVO-116)", () =>
       expect((await declareTrip(app, eligibleCarrier)).statusCode).toBe(201);
     });
 
+    it("MOVO-335: el 403 y carrier-eligibility traen el id de la disputa; sin disputa, null", async () => {
+      const disputedId = await openDisputeFor(eligibleCarrier);
+      const dispute = await app.db.dispute.findFirstOrThrow({ where: { shipmentId: disputedId } });
+
+      expect((await declareTrip(app, eligibleCarrier)).json().error).toMatchObject({
+        details: { openDisputeId: dispute.id },
+      });
+      const headers = { "x-user-id": eligibleCarrier, "x-user-roles": "carrier" };
+      const blocked = await app.inject({ method: "GET", url: "/shipments/carrier-eligibility", headers });
+      expect(blocked.json()).toMatchObject({ missingRequirements: ["no_open_dispute"], openDisputeId: dispute.id });
+
+      await app.db.dispute.updateMany({ where: { shipmentId: disputedId }, data: { status: "resolved" } });
+      const clear = await app.inject({ method: "GET", url: "/shipments/carrier-eligibility", headers });
+      expect(clear.json()).toMatchObject({ missingRequirements: [], openDisputeId: null });
+    });
+
     it("MOVO-270 (DD-052): la disputa de un no-retiro con llegada (assigned -> disputed) no bloquea", async () => {
       await openDisputeFor(eligibleCarrier, ShipmentStatus.ASSIGNED);
 

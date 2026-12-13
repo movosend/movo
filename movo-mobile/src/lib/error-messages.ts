@@ -1,5 +1,6 @@
 import { ApiError, type ApiErrorCode } from "@movo/shared/dist/errors/api-error";
 import { TRIP_START_MAX_DAYS_EARLY } from "@movo/shared/dist/config/trip-start";
+import { DISPUTE_WINDOW_DAYS } from "@movo/shared/dist/types/dispute";
 
 /**
  * Traduce códigos de error estables de la API a mensajes en español,
@@ -120,6 +121,14 @@ const CODE_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   SHIPMENT_RATING_WINDOW_EXPIRED: "El plazo de 72 horas para calificar este envío ya terminó.",
   SHIPMENT_RATING_ALREADY_EXISTS: "Ya calificaste a esta persona en este envío.",
   SHIPMENT_RATING_NOT_FOUND: "No se encontró una calificación previa para editar.",
+  // Disputas (MOVO-335 / backend MOVO-334). `DISPUTE_ALREADY_OPEN` lo maneja el wizard (lleva a la existente).
+  DISPUTE_WINDOW_EXPIRED: `Ya no se puede abrir una disputa: pasaron más de ${DISPUTE_WINDOW_DAYS} días desde la entrega.`,
+  DISPUTE_NOT_ALLOWED: "Este envío no admite una disputa en su estado actual.",
+  DISPUTE_ALREADY_OPEN: "Este envío ya tiene una disputa abierta.",
+  DISPUTE_NOT_OPEN: "Un administrador ya está resolviendo esta disputa: no se pueden cargar más descargos.",
+  DISPUTE_STATEMENT_ALREADY_SUBMITTED: "Ya cargaste tu versión en esta disputa.",
+  DISPUTE_NOT_FOUND: "No encontramos esta disputa.",
+  DISPUTE_PHOTO_ALREADY_USED: "Una de las fotos ya se usó. Sacala y subila de nuevo.",
   // Creación de oferta (MOVO-149 / backend MOVO-143).
   SHIPMENT_NOT_AVAILABLE_FOR_OFFER: "Este envío ya no está disponible para ofertar.",
   OFFER_DUPLICATE_ACTIVE: "Ya tenés una oferta activa sobre este envío.",
@@ -133,8 +142,8 @@ const CODE_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   // para quien no la monta.
   CARRIER_LICENSE_NOT_APPROVED: "Necesitás tu licencia de conducir verificada para operar como transportista.",
   CARRIER_MP_ACCOUNT_NOT_LINKED: "Necesitás vincular tu cuenta de Mercado Pago para operar como transportista.",
-  // MOVO-278 (DD-045): no es un paso de la checklist (el transportista no lo puede
-  // completar), así que se muestra como error: se levanta cuando se resuelve la disputa.
+  // MOVO-278 (DD-045) / MOVO-335: la checklist lo muestra como una fila con "Ver disputa"; este texto es el respaldo
+  // para quien no la monta. Se levanta cuando se resuelve la disputa.
   CARRIER_DISPUTE_OPEN:
     "Tenés una disputa abierta como transportista. Vas a poder operar cuando se resuelva.",
   // MOVO-313 (DD-044): tampoco es un paso de la checklist, se resuelve con un pago. Como

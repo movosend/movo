@@ -34,11 +34,13 @@ jest.mock("expo-router", () => ({
 }));
 
 const mockUseShipment = jest.fn();
+const mockUseShipmentEvents = jest.fn<{ data: unknown[] | undefined }, [string | undefined]>(() => ({ data: undefined }));
 const mockUseShipmentRoute = jest.fn<{ data: RouteResult | undefined }, []>(() => ({ data: undefined }));
 jest.mock("../src/hooks/use-shipments", () => ({
   useShipment: () => mockUseShipment(),
   useShipmentPhotos: () => ({ data: [], isLoading: false }),
   useShipmentRoute: () => mockUseShipmentRoute(),
+  useShipmentEvents: (id: string | undefined) => mockUseShipmentEvents(id),
 }));
 
 const mockUseMyOffers = jest.fn();
@@ -152,6 +154,7 @@ function shipment(overrides: Partial<ShipmentSummary> = {}): ShipmentSummary {
 
 describe("TransportShipmentDetailScreen", () => {
   beforeEach(() => {
+    mockUseShipmentEvents.mockReturnValue({ data: undefined });
     mockCanGoBack.mockReturnValue(true);
     mockMyOffers([]);
   });
@@ -446,6 +449,44 @@ describe("TransportShipmentDetailScreen", () => {
       expect(getByTestId("transport-assigned-to-me-card")).toHaveTextContent(/Entregaste este envío/);
       expect(getByTestId("transport-assigned-to-me-card")).not.toHaveTextContent(/Te eligieron/);
       expect(getByTestId("transport-assigned-to-me-detail")).not.toHaveTextContent(/El viaje arranca/);
+    });
+
+    it("MOVO-365: cerrado por disputa sin entrega no dice 'Entregaste este envío'", async () => {
+      mockUseShipment.mockReturnValue({
+        isLoading: false,
+        isError: false,
+        data: shipment({
+          carrierId: "carrier-me",
+          status: ShipmentStatus.COMPLETED,
+          suggestedPriceArs: 4500,
+          resolvedDisputes: [
+            {
+              id: "d1",
+              reason: "pickup_no_show" as never,
+              openedByRole: null,
+              openedAt: "2026-11-11T22:00:00.000Z",
+              outcome: "carrier" as const,
+              resolvedAt: "2026-11-12T22:00:00.000Z",
+            },
+          ],
+        }),
+        error: null,
+        refetch: jest.fn(),
+      });
+      mockUseShipmentEvents.mockReturnValue({
+        data: [
+          { fromStatus: ShipmentStatus.ASSIGNED, toStatus: ShipmentStatus.DISPUTED },
+          { fromStatus: ShipmentStatus.DISPUTED, toStatus: ShipmentStatus.COMPLETED },
+        ],
+      });
+      mockMyOffers([]);
+
+      const { getByTestId } = await render(<TransportShipmentDetailScreen />);
+
+      expect(mockUseShipmentEvents).toHaveBeenLastCalledWith("shipment-1");
+      expect(getByTestId("transport-assigned-to-me-card")).toHaveTextContent(/Envío cerrado por disputa/);
+      expect(getByTestId("transport-assigned-to-me-card")).not.toHaveTextContent(/Entregaste/);
+      expect(getByTestId("transport-assigned-to-me-detail")).not.toHaveTextContent(/cobraste/);
     });
 
     it("con el envío en disputa no dice 'Te eligieron' ni que lo definís en la oferta", async () => {

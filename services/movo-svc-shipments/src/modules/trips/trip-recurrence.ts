@@ -35,7 +35,7 @@ export interface TripRecurrenceDeps {
   paymentsClient: PaymentsClient;
   /** MOVO-278 (DD-045): un transportista con una disputa abierta corta la serie, como el
    * resto de los requisitos de DD-036. */
-  shipmentRepository: Pick<ShipmentRepository, "hasOpenDisputeAsCarrier">;
+  shipmentRepository: Pick<ShipmentRepository, "findOpenDisputeIdAsCarrier">;
   notificationsClient?: NotificationsClient;
   /** MOVO-313: dedupe del aviso "frenado por deuda" (corre cada pasada del barrido). Requerido,
    * no opcional: si faltara, la serie quedaría frenada sin avisar nunca. */

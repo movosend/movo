@@ -85,6 +85,7 @@ describe("TripsService (MOVO-161 / MOVO-219)", () => {
 
     shipmentRepo = {
       hasOpenDisputeAsCarrier: vi.fn().mockResolvedValue(false),
+      findOpenDisputeIdAsCarrier: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
       findById: vi.fn(),
       updateStatus: vi.fn(),

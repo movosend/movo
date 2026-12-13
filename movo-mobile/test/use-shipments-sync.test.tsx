@@ -28,6 +28,8 @@ const EXPECTED_KEYS = [
   ["chat", "list"],
   ["chat", "messages"],
   ["offers", "mine"],
+  ["disputes"],
+  ["carrier", "eligibility"],
 ];
 
 describe("useShipmentsSync (feedback de TestFlight, build 19)", () => {

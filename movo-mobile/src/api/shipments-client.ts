@@ -75,6 +75,9 @@ export interface ShipmentSummary {
   /** MOVO-257: solo en `GET /shipments/mine` — ofertas vigentes de un envío
    * `published` visto por su emisor; `null` en cualquier otro caso. */
   pendingOffersCount?: number | null;
+  /** MOVO-365: solo en `GET /shipments/mine` — `completed` por la resolución de una disputa sin haberse entregado
+   * ("Cerrado por disputa" en vez de "Completado"). Omitido por un backend anterior: se lee como `false`. */
+  closedByDispute?: boolean;
   /** MOVO-211: solo en `GET /shipments/:id` — estado de la reserva de fondos según quién
    * mira (emisor, transportista asignado o el que perdió la asignación). `null` para el
    * receptor y cuando no hay nada que mostrar. */
