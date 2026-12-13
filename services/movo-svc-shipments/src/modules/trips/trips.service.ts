@@ -282,6 +282,9 @@ async function dispatchTripStartedPushes(
   }
 }
 
+/** MOVO-366: más lejos que esto del origen del viaje, la preview no reusa la línea guardada. */
+const PLANNED_ROUTE_MAX_ORIGIN_DRIFT_METERS = 200;
+
 export function createTripsService(deps: {
   tripRepository: TripRepository;
   shipmentRepository: ShipmentRepository;
@@ -439,6 +442,8 @@ export function createTripsService(deps: {
         { lat: trip.originLat, lng: trip.originLng },
         aggregateCarrierStops(shipments),
         departureTime,
+        // Review de la #358: si la línea guardada la armó "Mi ruta" desde otro punto, se rearma.
+        { maxOriginDriftMeters: PLANNED_ROUTE_MAX_ORIGIN_DRIFT_METERS },
       );
     },
 

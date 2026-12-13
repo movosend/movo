@@ -201,6 +201,24 @@ describe("GET /trips/:id/planned-route (MOVO-366)", () => {
     expect(getRoute).toHaveBeenCalledTimes(1);
   });
 
+  it("si \"Mi ruta\" ya guardó la línea desde otro punto, la preview la rearma desde el origen del viaje", async () => {
+    const trip = await tripRepo.create(tripInput());
+    await attachAcceptedPackage(app.db, trip);
+    // "Mi ruta" sin tripId (todos los envíos activos del transportista) con el GPS a ~3 km del origen.
+    await app.inject({
+      method: "GET",
+      url: "/shipments/my-route?lat=-31.348&lng=-64.282127",
+      headers: { "x-user-id": trip.carrierId, "x-user-roles": "carrier" },
+    });
+    expect(getRoute).toHaveBeenCalledTimes(1);
+
+    const res = await plannedRoute(trip.id, trip.carrierId);
+
+    expect(res.statusCode).toBe(200);
+    expect(getRoute).toHaveBeenCalledTimes(2);
+    expect(getRoute.mock.calls[1]![0].origin).toEqual({ lat: -31.375696, lng: -64.282127 });
+  });
+
   it("si el optimizador falla, devuelve la ruta degradada con todas las paradas", async () => {
     optimizeRoute.mockRejectedValueOnce(new Error("solver caído"));
     const trip = await tripRepo.create(tripInput());

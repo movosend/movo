@@ -7,6 +7,7 @@ import {
   mapOptimizedRoute,
 } from "../../domain/carrier-route";
 import {
+  CarrierRoutePolylineGetOptions,
   CarrierRoutePolylineOrigin,
   CarrierRoutePolylineStore,
 } from "./carrier-route-polyline-store";
@@ -30,6 +31,7 @@ export async function buildCarrierRoute(
   origin: CarrierRoutePolylineOrigin,
   stops: RouteStopInput[],
   departureTime: Date,
+  polylineOptions?: CarrierRoutePolylineGetOptions,
 ): Promise<CarrierRoute> {
   if (stops.length === 0) {
     return buildEmptyRoute();
@@ -62,10 +64,13 @@ export async function buildCarrierRoute(
 
   // MOVO-346: el store nunca tira: si el proveedor falla, `polyline: null` y el mapa cae a las rectas.
   if (!deps.routePolylineStore) return route;
-  const polyline = await deps.routePolylineStore.get(
-    carrierId,
-    origin,
-    route.stops,
-  );
+  const polyline = polylineOptions
+    ? await deps.routePolylineStore.get(
+        carrierId,
+        origin,
+        route.stops,
+        polylineOptions,
+      )
+    : await deps.routePolylineStore.get(carrierId, origin, route.stops);
   return { ...route, polyline };
 }
