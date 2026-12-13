@@ -388,7 +388,7 @@ describe("Componentes de Ruta (MOVO-207)", () => {
       // Parada 1 (retiro): Cuadrado redondeado (borderRadius: 8, 28x28), fondo negro, borde blanco sencillo
       const stop1 = getByTestId("route-map-stop-1");
       expect(stop1).toBeTruthy();
-      const stop1View = stop1.props.children;
+      const stop1View = getByTestId("route-map-stop-pin-1");
       expect(stop1View.props.style).toEqual(
         expect.objectContaining({
           width: 28,
@@ -402,7 +402,7 @@ describe("Componentes de Ruta (MOVO-207)", () => {
       // Parada 3 (entrega): Círculo (borderRadius: 999, 28x28), fondo negro, borde blanco
       const stop3 = getByTestId("route-map-stop-3");
       expect(stop3).toBeTruthy();
-      const stop3View = stop3.props.children;
+      const stop3View = getByTestId("route-map-stop-pin-3");
       expect(stop3View.props.style).toEqual(
         expect.objectContaining({
           width: 28,

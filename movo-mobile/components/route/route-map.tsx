@@ -8,6 +8,7 @@ import { ArrowUpRight, Crosshair, Map, X } from "lucide-react-native";
 import { openRoute } from "../../src/lib/navigation-deeplink";
 import { routeUntilStop } from "../../src/lib/route-geometry";
 import type { CarrierRouteStop } from "@movo/shared/dist/types/routing";
+import { RouteStopPin } from "./route-stop-pin";
 import {
   movoMapStyleDark,
   movoMapStyleLight,
@@ -450,74 +451,25 @@ export function RouteMap({
           </Marker>
         )}
 
-        {/* Marcadores de paradas ordenadas: Cuadrados para retiros y Círculos para entregas (Claude Design mapPinStyle) */}
-        {stops.map((stop) => {
-          const isSelected = selectedStopOrder === stop.stopOrder;
-          const isPickup = stop.type === "pickup";
-          const isLate = stop.outsideTimeWindow;
-
-          // Claude Design mapPinStyle con highlight cuando está seleccionada (AC4):
-          // Todos los nodos de parada tienen fondo #0A0A0B (negro) y número blanco #FFFFFF.
-          // Retiro: Cuadrado redondeado (radius 8 / 10 si seleccionada)
-          // Entrega: Círculo (radius 999)
-          // Borde: 2.5px blanco #FFFFFF por defecto; 3.5px verde lima #C6F24A si está seleccionada
-          // Demora (isLate): Fondo #E5484D (rojo alerta)
-          let pinBg = "#0A0A0B";
-          let pinBorderColor = isSelected ? "#C6F24A" : "#FFFFFF";
-          let pinTextColor = "#FFFFFF";
-          if (isLate) {
-            pinBg = "#E5484D";
-            pinBorderColor = isSelected ? "#C6F24A" : "#FFFFFF";
-            pinTextColor = "#FFFFFF";
-          }
-
-          const pinSize = isSelected ? 34 : 28;
-          const pinRadius = isPickup ? (isSelected ? 10 : 8) : 999;
-          const pinBorderWidth = isSelected ? 3.5 : 2.5;
-
-          return (
-            <Marker
-              key={`${stop.shipmentId}-${stop.type}-${stop.stopOrder}`}
-              testID={`route-map-stop-${stop.stopOrder}`}
-              coordinate={{ latitude: stop.lat, longitude: stop.lng }}
-              anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={tracksViewChanges}
-              onPress={() => handleMarkerPress(stop)}
-            >
-              <View
-                style={{
-                  width: pinSize,
-                  height: pinSize,
-                  borderRadius: pinRadius,
-                  backgroundColor: pinBg,
-                  borderColor: pinBorderColor,
-                  borderWidth: pinBorderWidth,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  ...(isSelected
-                    ? {
-                      shadowColor: "#C6F24A",
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: 0.4,
-                      shadowRadius: 6,
-                      elevation: 5,
-                    }
-                    : {}),
-                }}
-              >
-                <Text
-                  style={{
-                    color: pinTextColor,
-                    fontSize: isSelected ? 13 : 12,
-                  }}
-                  className="font-sans-bold"
-                >
-                  {stop.stopOrder}
-                </Text>
-              </View>
-            </Marker>
-          );
-        })}
+        {/* Paradas ordenadas: cuadrado para retiro y círculo para entrega (`RouteStopPin`, Claude Design mapPinStyle) */}
+        {stops.map((stop) => (
+          <Marker
+            key={`${stop.shipmentId}-${stop.type}-${stop.stopOrder}`}
+            testID={`route-map-stop-${stop.stopOrder}`}
+            coordinate={{ latitude: stop.lat, longitude: stop.lng }}
+            anchor={{ x: 0.5, y: 0.5 }}
+            tracksViewChanges={tracksViewChanges}
+            onPress={() => handleMarkerPress(stop)}
+          >
+            <RouteStopPin
+              testID={`route-map-stop-pin-${stop.stopOrder}`}
+              stopOrder={stop.stopOrder}
+              isPickup={stop.type === "pickup"}
+              isSelected={selectedStopOrder === stop.stopOrder}
+              isLate={stop.outsideTimeWindow}
+            />
+          </Marker>
+        ))}
       </MapView>
 
       {/* Tooltip flotante estilizado para origen o posición actual (reemplaza Callout nativo) */}

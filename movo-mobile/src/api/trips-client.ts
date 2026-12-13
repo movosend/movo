@@ -1,4 +1,5 @@
 import type { DisputeSummary } from "@movo/shared/dist/types/dispute";
+import type { CarrierRoute } from "@movo/shared/dist/types/routing";
 import { httpClient } from "./http-client";
 import { TripStatus } from "@movo/shared/dist/types/trip";
 import { ShipmentStatus } from "@movo/shared/dist/types/shipment";
@@ -156,6 +157,12 @@ export const tripsClient = {
    * mismo criterio que `shipmentsClient.getById`). */
   getById(id: string): Promise<TripWithAcceptedPackages> {
     return httpClient.get<TripWithAcceptedPackages>(`/trips/${id}`);
+  },
+
+  /** `GET /trips/:id/planned-route` (MOVO-366): el recorrido de un viaje sin iniciar, desde su
+   * origen, con el mismo shape que "Mi ruta". 409 `TRIP_NOT_DECLARED` si ya se inició. */
+  getPlannedRoute(id: string): Promise<CarrierRoute> {
+    return httpClient.get<CarrierRoute>(`/trips/${id}/planned-route`);
   },
 
   /** `PATCH /trips/:id` — 409 `TRIP_HAS_ACCEPTED_PACKAGES` si el viaje ya tiene

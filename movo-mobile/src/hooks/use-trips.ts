@@ -64,6 +64,26 @@ export function useTrip(id: string | undefined) {
   });
 }
 
+/**
+ * MOVO-366: recorrido planificado de un viaje `declared` para el mapa del detalle. La key lleva los
+ * paquetes del viaje (id y estado): cuando el detalle se refresca con un paquete nuevo, retirado o
+ * cancelado, la ruta se vuelve a pedir sola, sin sumar invalidaciones en cada mutación. Sin reintentos:
+ * si falla, el mapa cae a la línea origen → destino.
+ */
+export function useTripPlannedRoute(trip: TripWithAcceptedPackages | undefined, enabled: boolean) {
+  const packagesKey = (trip?.packages ?? [])
+    .map((p) => `${p.shipmentId}:${p.status}`)
+    .sort()
+    .join("|");
+  return useQuery({
+    queryKey: ["trips", "planned-route", trip?.id, packagesKey],
+    queryFn: () => tripsClient.getPlannedRoute(trip!.id),
+    enabled: enabled && !!trip,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function useCreateTrip() {
   const queryClient = useQueryClient();
   return useMutation<Trip, unknown, CreateTripInput>({
