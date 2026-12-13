@@ -1,5 +1,5 @@
 import { ApiError } from "@movo/shared/dist/errors/api-error";
-import { USER_SELECTABLE_DISPUTE_REASONS, type DisputeReason } from "@movo/shared/dist/types/dispute";
+import { disputeReasonsFor, type DisputeReason } from "@movo/shared/dist/types/dispute";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { ChevronLeft, Scale } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -40,6 +40,8 @@ export default function OpenDisputeScreen() {
 
   const role = shipment ? viewerDisputeRole(shipment, currentUserId) : null;
   const entry = shipment ? disputeEntry(shipment) : null;
+  // En camino no se ofrece "Llegó dañado" ni "Entrega equivocada": el paquete todavía no se entregó.
+  const reasons = shipment ? disputeReasonsFor(shipment.status) : [];
 
   // Ya hay una disputa sin resolver (otra parte la abrió mientras tanto): directo al expediente.
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function OpenDisputeScreen() {
           // El botón ya filtra por parte: un 403 no debería verse, y si se ve no hay nada que la persona pueda hacer.
           AUTH_FORBIDDEN: "No pudimos abrir la disputa. Probá de nuevo más tarde.",
           PHOTO_FORBIDDEN_KEY: "Una de las fotos no se pudo adjuntar. Sacala y subila de nuevo.",
+          DISPUTE_REASON_NOT_ALLOWED: "Ese motivo no corresponde al estado del envío. Volvé y elegí otro.",
         }),
       );
     }
@@ -183,7 +186,7 @@ export default function OpenDisputeScreen() {
             <View testID="open-dispute-step-reason" className="gap-5">
               <Text className="font-sans text-body text-fg-2">Elegí el motivo que mejor lo describe.</Text>
               <View className="gap-2">
-                {USER_SELECTABLE_DISPUTE_REASONS.map((option) => (
+                {reasons.map((option) => (
                   <Pressable
                     key={option}
                     testID={`open-dispute-reason-${option}`}
