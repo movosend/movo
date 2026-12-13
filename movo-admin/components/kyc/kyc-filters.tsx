@@ -2,7 +2,11 @@
 import { useEffect, useRef, useState, useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Search, X } from "lucide-react"
-import type { AdminKycVerificationType } from "@movo/shared/src/types/admin-kyc"
+import type {
+  AdminKycReviewStatusCounts,
+  AdminKycReviewStatusFilter,
+  AdminKycVerificationType,
+} from "@movo/shared/src/types/admin-kyc"
 import { KYC_TYPE_LABEL } from "@/lib/kyc/format"
 import { cn } from "@/lib/utils"
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton"
@@ -15,6 +19,22 @@ const TYPES: { value: AdminKycVerificationType | undefined; label: string }[] =
     { value: "identity", label: KYC_TYPE_LABEL.identity },
     { value: "license", label: KYC_TYPE_LABEL.license },
   ]
+/** Estado de la verificación; "Sin terminar" junta las que no llegaron a una decisión (sin iniciar, en curso o vencidas). */
+const STATUS_TABS: {
+  value: AdminKycReviewStatusFilter | undefined
+  label: string
+  dot?: string
+}[] = [
+  { value: undefined, label: "Todas" },
+  { value: "manual_review", label: "En revisión", dot: "bg-dot-warning" },
+  { value: "approved", label: "Aprobadas", dot: "bg-dot-success" },
+  { value: "unfinished", label: "Sin terminar" },
+]
+
+type Filters = {
+  type: AdminKycVerificationType | undefined
+  status: AdminKycReviewStatusFilter | undefined
+}
 
 /**
  * Búsqueda (nombre, email, DNI, teléfono o id de sesión) y filtro por tipo de la cola de KYC. Escriben `q` y `type` en la URL
@@ -23,11 +43,16 @@ const TYPES: { value: AdminKycVerificationType | undefined; label: string }[] =
 export function KycFilters({
   initialQuery,
   initialType,
+  initialStatus,
+  counts,
   label,
   children,
 }: {
+  /** Verificaciones por estado; sin ellos (cola de la base, todas en revisión) no hay pestañas. */
+  counts: AdminKycReviewStatusCounts | null
   initialQuery: string
   initialType: AdminKycVerificationType | undefined
+  initialStatus: AdminKycReviewStatusFilter | undefined
   label: string
   children: React.ReactNode
 }) {
@@ -36,13 +61,19 @@ export function KycFilters({
   const [value, setValue] = useState(initialQuery)
   const [pending, start] = useTransition()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  // Último `type` pedido: el debounce de la búsqueda no puede pisarlo con uno viejo.
-  const typeRef = useRef(initialType)
+  // Últimos filtros pedidos: el debounce de la búsqueda no puede pisarlos con unos viejos.
+  const filtersRef = useRef<Filters>({
+    type: initialType,
+    status: initialStatus,
+  })
 
   useEffect(() => () => clearTimeout(timer.current), [])
   useEffect(() => {
-    typeRef.current = initialType
-  }, [initialType])
+    filtersRef.current = {
+      type: initialType,
+      status: initialStatus,
+    }
+  }, [initialType, initialStatus])
 
   const [seen, setSeen] = useState(initialQuery)
   const [pushed, setPushed] = useState(initialQuery)
@@ -51,12 +82,13 @@ export function KycFilters({
     if (initialQuery !== pushed) setValue(initialQuery)
   }
 
-  const push = (q: string, type: AdminKycVerificationType | undefined) => {
+  const push = (q: string, filters: Filters) => {
     setPushed(q)
-    typeRef.current = type
+    filtersRef.current = filters
     const params = new URLSearchParams({
       ...(q ? { q } : {}),
-      ...(type ? { type } : {}),
+      ...(filters.type ? { type: filters.type } : {}),
+      ...(filters.status ? { estado: filters.status } : {}),
     })
     start(() =>
       router.replace(params.size ? `${pathname}?${params}` : pathname, {
@@ -69,7 +101,7 @@ export function KycFilters({
     setValue(next)
     clearTimeout(timer.current)
     timer.current = setTimeout(
-      () => push(next.trim(), typeRef.current),
+      () => push(next.trim(), filtersRef.current),
       DEBOUNCE_MS
     )
   }
@@ -77,11 +109,64 @@ export function KycFilters({
   const clear = () => {
     clearTimeout(timer.current)
     setValue("")
-    push("", typeRef.current)
+    push("", filtersRef.current)
   }
+
+  const countOf = (status: AdminKycReviewStatusFilter | undefined) =>
+    counts
+      ? status
+        ? counts[status]
+        : counts.manual_review +
+          counts.approved +
+          counts.rejected +
+          counts.unfinished
+      : null
 
   return (
     <>
+      {counts && (
+        <div
+          role="tablist"
+          aria-label="Estado de la verificación"
+          className="flex min-w-0 overflow-x-auto border-b"
+        >
+          {STATUS_TABS.map((tab) => {
+            const on = initialStatus === tab.value
+            return (
+              <button
+                key={tab.label}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => {
+                  clearTimeout(timer.current)
+                  push(value.trim(), {
+                    ...filtersRef.current,
+                    status: tab.value,
+                  })
+                }}
+                className={cn(
+                  "-mb-px flex h-10 flex-none items-center gap-1.5 border-b-2 px-2.5 text-[13px] font-medium whitespace-nowrap outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  on
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-fg2"
+                )}
+              >
+                {tab.dot && (
+                  <span
+                    aria-hidden
+                    className={cn("size-1.5 rounded-full", tab.dot)}
+                  />
+                )}
+                {tab.label}
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {countOf(tab.value)}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex h-11 max-w-[460px] min-w-[260px] flex-1 items-center gap-2.5 rounded-lg border border-border-strong bg-card px-3.5 text-muted-foreground focus-within:border-foreground">
           <Search aria-hidden className="size-[18px]" />
@@ -119,7 +204,7 @@ export function KycFilters({
                 aria-pressed={active}
                 onClick={() => {
                   clearTimeout(timer.current)
-                  push(value.trim(), t.value)
+                  push(value.trim(), { ...filtersRef.current, type: t.value })
                 }}
                 className={cn(
                   "h-9 rounded-md px-3.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",

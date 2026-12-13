@@ -7,13 +7,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { kycPhoto } from "@/lib/kyc/photo"
 import { cn } from "@/lib/utils"
 
 export type GalleryPhoto = { key: string; label: string; url: string }
 
 /*
- * Las fotos de Didit son links firmados y temporales (vencen a los 60 minutos): no se pueden optimizar ni cachear, por eso
- * van con `<img>` y no con `next/image`. `referrerPolicy="no-referrer"`: el link de Didit no tiene por qué saber desde qué
+ * Las fotos de Didit son links firmados y temporales (vencen a los 60 minutos): no sirven para `next/image` (que cachea por
+ * URL), por eso van con `<img>`, achicadas por `/api/kyc/photo` (`kycPhoto`) al ancho en que se muestran. `referrerPolicy="no-referrer"`: el link de Didit no tiene por qué saber desde qué
  * panel se abrió. Si una no carga (link vencido), se avisa en vez de dejar un hueco roto.
  */
 
@@ -53,7 +54,7 @@ function Viewer({
           {photo && (
             // eslint-disable-next-line @next/next/no-img-element -- link firmado y temporal de Didit
             <img
-              src={photo.url}
+              src={kycPhoto(photo.url, "full")}
               alt={photo.label}
               referrerPolicy="no-referrer"
               className="max-h-[76vh] max-w-full rounded-lg object-contain"
@@ -92,7 +93,7 @@ export function ZoomablePhoto({
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- link firmado y temporal de Didit */}
         <img
-          src={photo.url}
+          src={kycPhoto(photo.url, "card")}
           alt={photo.label}
           referrerPolicy="no-referrer"
           loading="lazy"
@@ -139,7 +140,7 @@ export function SummaryPhotos({ photos }: { photos: GalleryPhoto[] }) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- link firmado y temporal de Didit */}
           <img
-            src={current.url}
+            src={kycPhoto(current.url, "card")}
             alt={current.label}
             referrerPolicy="no-referrer"
             onError={() =>
@@ -178,7 +179,7 @@ export function SummaryPhotos({ photos }: { photos: GalleryPhoto[] }) {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- link firmado y temporal de Didit */}
                 <img
-                  src={photo.url}
+                  src={kycPhoto(photo.url, "thumb")}
                   alt=""
                   referrerPolicy="no-referrer"
                   className="size-full object-cover"

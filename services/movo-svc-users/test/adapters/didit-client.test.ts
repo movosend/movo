@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { KycStatus } from "@movo/shared";
-import { createDiditClient, mapDiditStatusToKycStatus } from "../../src/adapters/didit-client";
+import { createDiditClient, createDiditSessionReader, mapDiditStatusToKycStatus } from "../../src/adapters/didit-client";
 
 describe("createDiditClient (factory, MOVO-72)", () => {
   it("DIDIT_MODE=mock (default) no exige credenciales", () => {
@@ -61,5 +61,17 @@ describe("mapDiditStatusToKycStatus (MOVO-72)", () => {
 
   it("devuelve null para un string desconocido/no documentado", () => {
     expect(mapDiditStatusToKycStatus("algo-que-didit-nunca-documento")).toBeNull();
+  });
+});
+
+describe("createDiditSessionReader", () => {
+  it("sin DIDIT_LIVE_API_KEY y en mock no hay lector (el listado sale de la base)", () => {
+    expect(createDiditSessionReader({ DIDIT_MODE: "mock", DIDIT_LIVE_API_KEY: "  " })).toBeNull();
+  });
+  it("con DIDIT_LIVE_API_KEY hay lector aunque DIDIT_MODE sea mock", () => {
+    expect(createDiditSessionReader({ DIDIT_MODE: "mock", DIDIT_LIVE_API_KEY: "sk_live_x" })).not.toBeNull();
+  });
+  it("en live sin DIDIT_LIVE_API_KEY lee con DIDIT_API_KEY", () => {
+    expect(createDiditSessionReader({ DIDIT_MODE: "live", DIDIT_API_KEY: "sk_test_x" })).not.toBeNull();
   });
 });

@@ -2,13 +2,14 @@ import Link from "next/link"
 import { CircleCheck, SearchX } from "lucide-react"
 import type { AdminKycReviewRow } from "@movo/shared/src/types/admin-kyc"
 import { UserAvatar } from "@/components/user-avatar"
-import { SectionEmpty } from "@/components/users/ui"
+import { SectionEmpty, StatusPill } from "@/components/users/ui"
 import {
   isLongWait,
   KYC_TYPE_LABEL,
   waitingLabel,
 } from "@/lib/kyc/format"
-import { formatDateTime } from "@/lib/users/format"
+import { kycPhoto } from "@/lib/kyc/photo"
+import { formatDateTime, KYC, type Pill } from "@/lib/users/format"
 import { cn } from "@/lib/utils"
 
 /** Columnas de la cola: 4 en pantalla ancha, 2 (motivo bajo el nombre) debajo de 900 px. */
@@ -24,10 +25,10 @@ export function KycHeader() {
       )}
     >
       <span>Persona</span>
-      <span className="min-[900px]:hidden text-right">En revisión</span>
+      <span className="min-[900px]:hidden text-right">Estado</span>
       <span className="hidden min-[900px]:block">Tipo</span>
       <span className="hidden min-[900px]:block">Qué marcó Didit</span>
-      <span className="hidden text-right min-[900px]:block">En revisión</span>
+      <span className="hidden text-right min-[900px]:block">Estado</span>
     </div>
   )
 }
@@ -36,6 +37,11 @@ export function KycRow({ row }: { row: AdminKycReviewRow }) {
   // Desde que entró a revisión (la persona puede terminar la verificación horas después de abrir la sesión).
   const since = row.inReviewSince ?? row.requestedAt
   const long = isLongWait(since)
+  // El estado de la verificación; en revisión se muestra cuánto espera.
+  const pill: Pill | null =
+    row.status && row.status !== "manual_review"
+      ? (KYC[row.status] ?? { label: row.status, tone: "neutral" })
+      : null
   return (
     <Link
       href={`/kyc/${encodeURIComponent(row.sessionId)}`}
@@ -47,7 +53,7 @@ export function KycRow({ row }: { row: AdminKycReviewRow }) {
       <span className="flex min-w-0 items-center gap-2.5">
         <UserAvatar
           name={row.fullName}
-          photoUrl={row.photoUrl}
+          photoUrl={kycPhoto(row.photoUrl, "thumb")}
           className="flex-none"
         />
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -64,17 +70,21 @@ export function KycRow({ row }: { row: AdminKycReviewRow }) {
         </span>
       </span>
       <span className="hidden min-w-0 truncate text-fg2 min-[900px]:block">
-        {row.reason ?? "Sin detalle: revisá el caso"}
+        {row.reason ?? "Sin alertas"}
       </span>
       <span
-        className="flex flex-col items-end gap-0.5 text-right text-xs whitespace-nowrap"
+        className="flex flex-col items-end gap-1 text-right text-xs whitespace-nowrap"
         title={formatDateTime(since)}
       >
-        <span
-          className={cn("font-medium", long ? "text-warn-fg" : "text-fg2")}
-        >
-          {waitingLabel(since)}
-        </span>
+        {pill ? (
+          <StatusPill pill={pill} dot />
+        ) : (
+          <span
+            className={cn("font-medium", long ? "text-warn-fg" : "text-fg2")}
+          >
+            En revisión {waitingLabel(since)}
+          </span>
+        )}
         <span className="hidden text-muted-foreground min-[900px]:block">
           {formatDateTime(since)}
         </span>
@@ -102,8 +112,8 @@ export function KycRows({
     ) : (
       <SectionEmpty
         icon={CircleCheck}
-        title="No hay verificaciones para revisar"
-        text="Cuando Didit marque una identidad o una licencia para revisión manual, aparece acá."
+        title="No hay verificaciones"
+        text="Cuando alguien haga una verificación de identidad o de licencia en Didit, aparece acá."
         className="px-6 py-14"
       />
     )

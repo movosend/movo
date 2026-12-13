@@ -60,7 +60,7 @@ describe("Cola de revisión manual de KYC (rutas internas del panel)", () => {
     process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://movo:movo_local_pw@localhost:5432/movo";
     process.env.REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
     didit = createFakeDiditClient();
-    app = buildApp({ diditClient: didit.client });
+    app = buildApp({ diditClient: didit.client, diditReader: null });
     await app.ready();
   });
 

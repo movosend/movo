@@ -1,4 +1,7 @@
-import type { AdminKycVerificationType } from "@movo/shared/src/types/admin-kyc"
+import type {
+  AdminKycReviewStatusFilter,
+  AdminKycVerificationType,
+} from "@movo/shared/src/types/admin-kyc"
 
 export const KYC_TYPE_LABEL: Record<AdminKycVerificationType, string> = {
   identity: "Identidad",
@@ -6,6 +9,18 @@ export const KYC_TYPE_LABEL: Record<AdminKycVerificationType, string> = {
 }
 
 /** `?type=` de la URL a un tipo válido; cualquier otra cosa es "todos". */
+/** `estado` de la URL del listado: la pestaña por estado de la verificación. */
+export function parseKycStatusFilter(
+  value: string | undefined
+): AdminKycReviewStatusFilter | undefined {
+  return value === "manual_review" ||
+    value === "approved" ||
+    value === "rejected" ||
+    value === "unfinished"
+    ? value
+    : undefined
+}
+
 export function parseKycType(
   value: string | undefined
 ): AdminKycVerificationType | undefined {
@@ -23,3 +38,4 @@ export function waitingLabel(iso: string, now = new Date()): string {
 export const KYC_LONG_WAIT_DAYS = 3
 export const isLongWait = (iso: string, now = new Date()): boolean =>
   (now.getTime() - new Date(iso).getTime()) / 86_400_000 >= KYC_LONG_WAIT_DAYS
+

@@ -10,6 +10,11 @@ vi.mock("@/lib/users/load", () => ({
   loadModeration: load.loadSection,
 }))
 
+vi.mock("@/lib/kyc/api", () => ({
+  getDiditStatus: async (userId: string) => ({ userId, personStatus: "in_review" }),
+}))
+vi.mock("@/app/users/[id]/didit-actions", () => ({ setDiditPersonStatus: vi.fn() }))
+
 import { FichaProvider } from "./ficha-status"
 import { KycSection } from "./sections/kyc-section"
 import { VehicleSection } from "./sections/vehicle-section"
@@ -38,7 +43,7 @@ describe("una sección con error", () => {
             },
           }
     )
-    const kyc = await KycSection({ id: ID, isCarrier: true })
+    const kyc = await KycSection({ id: ID, isCarrier: true, fullName: "Pablo", isSelf: false })
     const vehicle = await VehicleSection({ id: ID, isCarrier: true })
     render(
       <FichaProvider>
@@ -59,7 +64,7 @@ describe("una sección con error", () => {
 
   it("Reintentar vuelve a pedir la página", async () => {
     load.loadSection.mockResolvedValue({ ok: false, status: 503 })
-    const kyc = await KycSection({ id: ID, isCarrier: false })
+    const kyc = await KycSection({ id: ID, isCarrier: false, fullName: "Pablo", isSelf: false })
     render(<FichaProvider>{kyc}</FichaProvider>)
     fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }))
     expect(nav.refresh).toHaveBeenCalledTimes(1)

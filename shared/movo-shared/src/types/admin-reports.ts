@@ -203,6 +203,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   "dispute.resolve",
   "kyc.approve",
   "kyc.decline",
+  "kyc.person_activate",
+  "kyc.person_block",
   "report.export",
   "shipment.status_change",
   "support.assign",

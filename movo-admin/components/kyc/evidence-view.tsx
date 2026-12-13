@@ -175,7 +175,7 @@ function checksOf(evidence: AdminKycEvidence): Check[] {
   ].filter((check): check is Check => Boolean(check))
 }
 
-/** Las caras de la verificación: la selfie y la foto del documento (los documentos enteros tienen su sección). */
+/** Las caras de la verificación: la selfie y la foto del documento (los documentos enteros no se muestran). */
 const facesOf = (evidence: AdminKycEvidence): GalleryPhoto[] =>
   [
     { key: "selfie", label: "Selfie", url: evidence.images.selfie },
@@ -462,32 +462,6 @@ export function EvidenceProfile({ evidence }: { evidence: AdminKycEvidence }) {
   )
 }
 
-/** Documentos: frente y dorso enteros, sin recortar. */
-export function EvidenceDocuments({ evidence }: { evidence: AdminKycEvidence }) {
-  const docs: GalleryPhoto[] = [
-    { key: "front", label: "Documento, frente", url: evidence.images.documentFront },
-    { key: "back", label: "Documento, dorso", url: evidence.images.documentBack },
-  ].filter((photo): photo is GalleryPhoto => photo.url !== null)
-  if (docs.length === 0) return null
-  return (
-    <KycSection
-      id="documentos"
-      title="Documentos"
-      hint={documentTypeLabel(evidence.document?.type ?? null) ?? undefined}
-      aside={<span className="text-xs text-muted-foreground tabular-nums">{docs.length}</span>}
-    >
-      <div className="grid gap-4 p-5 sm:grid-cols-2">
-        {docs.map((photo) => (
-          <figure key={photo.key} className="flex flex-col gap-2">
-            <ZoomablePhoto photo={photo} fit="contain" className="aspect-[16/10] w-full bg-surface-sub" />
-            <figcaption className="text-xs text-fg2">{photo.label}</figcaption>
-          </figure>
-        ))}
-      </div>
-    </KycSection>
-  )
-}
-
 /** Red y dispositivo: desde dónde y con qué hizo la verificación. */
 export function EvidenceNetwork({ evidence }: { evidence: AdminKycEvidence }) {
   const { ip } = evidence
@@ -592,7 +566,6 @@ export function EvidenceView({ evidence }: { evidence: AdminKycEvidence }) {
     <>
       <EvidenceSummary evidence={evidence} />
       <EvidenceProfile evidence={evidence} />
-      <EvidenceDocuments evidence={evidence} />
       <EvidenceNetwork evidence={evidence} />
       <EvidenceAlerts evidence={evidence} />
     </>

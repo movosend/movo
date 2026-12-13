@@ -3,6 +3,9 @@ import {
   ADMIN_KYC_DECISION_REASON_MIN_LENGTH,
   AdminKycDecisionRequest,
   AdminKycDecisionResponse,
+  AdminKycReviewStatusFilter,
+  AdminKycPersonStatusRequest,
+  AdminKycPersonStatusResponse,
   AdminKycEvidence,
   AdminKycReviewDetail,
   AdminKycReviewPage,
@@ -38,13 +41,14 @@ export default async function kycRoutes(app: FastifyInstance, _opts: FastifyPlug
     },
     async (request): Promise<AdminKycReviewPage> => {
       requireAdmin(request);
-      const { type, q, page, pageSize } = request.query as {
+      const { type, status, q, page, pageSize } = request.query as {
         type?: AdminKycVerificationType;
+        status?: AdminKycReviewStatusFilter;
         q: string;
         page: number;
         pageSize: number;
       };
-      return app.usersClient.listKycReviews({ type, q: q.trim(), page, pageSize }, ctxOf(request));
+      return app.usersClient.listKycReviews({ type, status, q: q.trim(), page, pageSize }, ctxOf(request));
     },
   );
 
@@ -81,6 +85,60 @@ export default async function kycRoutes(app: FastifyInstance, _opts: FastifyPlug
       requireAdmin(request);
       void reply.header("Cache-Control", "no-store");
       return app.usersClient.getKycEvidence(sessionOf(request), ctxOf(request));
+    },
+  );
+
+  app.get(
+    "/users/:id/didit-status",
+    {
+      schema: {
+        tags: ["admin"],
+        summary: "Estado de la persona en Didit (Activo / En revisión / Bloqueado)",
+        description: "`personStatus` es `null` si Didit no conoce a la persona. 502 `KYC_PROVIDER_ERROR` si Didit no responde.",
+        ...kycSchemas.personStatus,
+      },
+    },
+    async (request, reply): Promise<AdminKycPersonStatusResponse> => {
+      requireAdmin(request);
+      void reply.header("Cache-Control", "no-store");
+      return app.usersClient.getDiditStatus((request.params as { id: string }).id, ctxOf(request));
+    },
+  );
+
+  app.post(
+    "/users/:id/didit-status",
+    {
+      schema: {
+        tags: ["admin"],
+        summary: "Aprobar (activar) o bloquear a la persona en Didit",
+        description:
+          "Cambia el estado de la persona en Didit (el selector de su consola). No cambia sus verificaciones ni el KYC de la " +
+          "cuenta en Movo: Didit lo aplica a las que vengan. 502 `KYC_PROVIDER_ERROR` si Didit rechazó el pedido. " +
+          "Bitácora: `kyc.person_activate` / `kyc.person_block`.",
+        ...kycSchemas.setPersonStatus,
+      },
+    },
+    async (request): Promise<AdminKycPersonStatusResponse> => {
+      const adminId = requireAdmin(request);
+      const userId = (request.params as { id: string }).id;
+      const ctx = ctxOf(request);
+      const raw = request.body as AdminKycPersonStatusRequest;
+      const reason = requireReason(raw.reason);
+      if (reason.length < ADMIN_KYC_DECISION_REASON_MIN_LENGTH) {
+        throw new ApiError(400, "VALIDATION_FAILED", `El motivo necesita al menos ${ADMIN_KYC_DECISION_REASON_MIN_LENGTH} caracteres.`);
+      }
+      return app.audit.runAdminAction(
+        {
+          adminId,
+          action: raw.status === "active" ? "kyc.person_activate" : "kyc.person_block",
+          // La regla de conflicto impide que un admin se cambie a sí mismo.
+          target: { type: "user", id: userId },
+          reason,
+          context: { personStatus: raw.status },
+          requestId: request.requestId,
+        },
+        () => app.usersClient.setDiditStatus(userId, { status: raw.status, reason }, adminId, ctx),
+      );
     },
   );
 
@@ -122,7 +180,8 @@ export default async function kycRoutes(app: FastifyInstance, _opts: FastifyPlug
         {
           adminId,
           action: raw.decision === "approved" ? "kyc.approve" : "kyc.decline",
-          target: { type: "user", id: review.userId },
+          // Una sesión que solo está en Didit puede no tener cuenta asociada: se registra por la sesión.
+          target: { type: "user", id: review.userId || sessionId },
           reason,
           // Solo ids, el tipo y si el admin corrigió el nombre: nada de datos personales ni del documento en una bitácora
           // de solo agregar (el nombre en sí queda en la cuenta, no acá).

@@ -154,6 +154,16 @@ export const AUDIT_ACTION: Record<AdminAuditAction, ActionMeta> = {
     verb: "rechazó la verificación de",
     target: "user",
   },
+  "kyc.person_activate": {
+    label: "Persona aprobada en Didit",
+    verb: "aprobó en Didit a",
+    target: "user",
+  },
+  "kyc.person_block": {
+    label: "Persona bloqueada en Didit",
+    verb: "bloqueó en Didit a",
+    target: "user",
+  },
   "report.export": {
     label: "Exportación de CSV",
     verb: "exportó",

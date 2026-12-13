@@ -37,8 +37,9 @@ export interface MetricsState {
   /** Disputa desde la que se llegó (resalta su motivo en el desglose). */
   dispute: string | null
   /**
-   * Datos de demostración (`datos=demo`): el panel genera números ficticios en vez de pedirlos al
-   * backend, para mostrarlo cuando la red real tiene pocos envíos. Siempre con aviso.
+   * Datos de demostración: el panel genera números ficticios en vez de pedirlos al backend, para
+   * mostrarlo cuando la red real tiene pocos envíos. Siempre con aviso. Son el default (para la demo):
+   * los reales se piden con `datos=reales`.
    */
   demo: boolean
 }
@@ -51,7 +52,7 @@ export const EMPTY_METRICS_STATE: MetricsState = {
   band: null,
   city: null,
   dispute: null,
-  demo: false,
+  demo: true,
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -87,7 +88,7 @@ export function parseMetricsState(raw: Raw): MetricsState {
         ? city
         : null,
     dispute: dispute && UUID.test(dispute) ? dispute : null,
-    demo: one(raw.datos) === "demo",
+    demo: one(raw.datos) !== "reales",
   }
 }
 
@@ -102,7 +103,7 @@ export function metricsQuery(state: MetricsState): string {
   if (state.band) q.set("d", state.band)
   if (state.city && reportAppliesCity(state.tab)) q.set("c", state.city)
   if (state.dispute && state.tab === "disputes") q.set("from", state.dispute)
-  if (state.demo) q.set("datos", "demo")
+  if (!state.demo) q.set("datos", "reales")
   return q.toString()
 }
 

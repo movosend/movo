@@ -39,7 +39,7 @@ import kycAbandonedSweepPlugin from "./plugins/kyc-abandoned-sweep";
 import sanctionsInternalRoutes, { SanctionsInternalRoutesOptions } from "./modules/sanctions/sanctions-internal.routes";
 import { SmsProvider } from "./adapters/sms-provider";
 import { EmailProvider } from "./adapters/email-provider";
-import { DiditClient } from "./adapters/didit-client";
+import { DiditClient, DiditSessionReader } from "./adapters/didit-client";
 import { GeocodingProvider } from "./adapters/geocoding-provider";
 import { PlacesProvider } from "./adapters/places-provider";
 import { StorageProvider } from "./adapters/storage-provider";
@@ -53,6 +53,8 @@ export interface BuildAppOptions {
   /** Override solo para tests de integración — evita depender de red/credenciales
    * reales de Didit.me (MOVO-72), mismo criterio que `smsProvider`. */
   diditClient?: DiditClient;
+  /** Lector de Didit del panel (`/kyc`); `null` fuerza el listado desde la base. Solo para tests. */
+  diditReader?: DiditSessionReader | null;
   /** Override solo para tests de integración — evita depender de red/credenciales
    * reales de Google Maps (MOVO-73), mismo criterio que `diditClient`. */
   geocodingProvider?: GeocodingProvider;
@@ -192,6 +194,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   app.register(kycReviewInternalRoutes, {
     prefix: "/internal",
     ...(opts.diditClient ? { diditClient: opts.diditClient } : {}),
+    ...(opts.diditReader !== undefined ? { diditReader: opts.diditReader } : {}),
     ...(opts.pushProvider ? { pushProvider: opts.pushProvider } : {}),
   });
 

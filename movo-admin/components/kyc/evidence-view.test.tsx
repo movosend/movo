@@ -66,7 +66,7 @@ describe("EvidenceView", () => {
     const big = within(summary).getByAltText("Selfie")
     expect(big).toHaveAttribute("src", "https://didit.test/selfie.jpg?sig=1")
     expect(big).toHaveAttribute("referrerpolicy", "no-referrer")
-    // los documentos enteros no van en el marco vertical del resumen (se recortarían): tienen su sección
+    // los documentos enteros no se muestran en el caso
     expect(within(summary).queryByRole("button", { name: /documento, frente/i })).not.toBeInTheDocument()
 
     fireEvent.click(within(summary).getByRole("button", { name: "Ver foto del documento" }))
@@ -125,14 +125,6 @@ describe("EvidenceView", () => {
     expect(within(card).getByText("97 %")).toBeInTheDocument()
     expect(within(card).queryByText("Domicilio")).not.toBeInTheDocument()
     expect(within(card).queryByText("Estado civil")).not.toBeInTheDocument()
-  })
-
-  it("documentos muestra solo los lados que vinieron, enteros", () => {
-    render(<EvidenceView evidence={evidence()} />)
-
-    const card = screen.getByRole("heading", { name: "Documentos" }).closest("section")!
-    expect(within(card).getByAltText("Documento, frente")).toHaveClass("object-contain")
-    expect(within(card).queryByAltText("Documento, dorso")).not.toBeInTheDocument()
   })
 
   it("red y dispositivo marca la VPN", () => {

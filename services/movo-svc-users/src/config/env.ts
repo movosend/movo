@@ -16,6 +16,7 @@ export interface EnvConfig {
   DIDIT_WORKFLOW_ID_IDENTITY?: string;
   DIDIT_WORKFLOW_ID_LICENSE?: string;
   DIDIT_WEBHOOK_SECRET?: string;
+  DIDIT_LIVE_API_KEY?: string;
   GEOCODING_PROVIDER: "mock" | "google";
   GOOGLE_MAPS_API_KEY?: string;
   PLACES_PROVIDER: "mock" | "google";
@@ -69,6 +70,10 @@ export const envSchema = {
     // MOVO-15: workflow separado para la verificación de licencia de conducir.
     DIDIT_WORKFLOW_ID_LICENSE: { type: "string" },
     DIDIT_WEBHOOK_SECRET: { type: "string" },
+    // Key de la aplicación de producción de Didit para el panel: el listado, la evidencia y las decisiones de `/kyc`, y el
+    // estado de la persona en la ficha, van contra esa aplicación aunque `DIDIT_API_KEY` sea la de sandbox (las sesiones de
+    // cada aplicación solo se ven con su key). Vacía o ausente: se usa el cliente de `DIDIT_MODE`.
+    DIDIT_LIVE_API_KEY: { type: "string" },
     // MOVO-73: default "mock" (mismo criterio que DIDIT_MODE=mock) — el paso de mapa
     // del wizard de registro no depende de una API key de Google para levantar el
     // servicio en dev/test/CI. La obligatoriedad de GOOGLE_MAPS_API_KEY con

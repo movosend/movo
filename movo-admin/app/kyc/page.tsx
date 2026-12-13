@@ -3,7 +3,8 @@ import { publicError } from "@/lib/auth/api"
 import { requireAdmin } from "@/lib/auth/session"
 import { sidebarDefaultOpen } from "@/lib/sidebar"
 import { KYC_PAGE_SIZE, listKycReviews } from "@/lib/kyc/api"
-import { parseKycType } from "@/lib/kyc/format"
+import { parseKycStatusFilter, parseKycType } from "@/lib/kyc/format"
+import { warmKycPhotos } from "@/lib/kyc/photo-cache"
 import { AdminShell } from "@/components/admin-shell"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { KycFilters } from "@/components/kyc/kyc-filters"
@@ -23,6 +24,7 @@ export default async function Page({
   const params = await searchParams
   const q = first(params.q).trim().slice(0, 100)
   const type = parseKycType(first(params.type))
+  const status = parseKycStatusFilter(first(params.estado))
   const page = Math.min(
     1000,
     Math.max(1, Math.floor(Number(first(params.page))) || 1)
@@ -31,6 +33,7 @@ export default async function Page({
     new URLSearchParams({
       ...(q ? { q } : {}),
       ...(type ? { type } : {}),
+      ...(status ? { estado: status } : {}),
       ...(n > 1 ? { page: String(n) } : {}),
     })
   const returnTo = `/kyc${query(page).size ? `?${query(page)}` : ""}`
@@ -39,20 +42,21 @@ export default async function Page({
   let data
   let loadError: string | undefined
   try {
-    data = await listKycReviews({ q, type, page })
+    data = await listKycReviews({ q, type, status, page })
+    warmKycPhotos(data.items.map((row) => row.photoUrl))
   } catch (error) {
     loadError = publicError(error)
   }
 
   const total = data?.total ?? 0
-  const filtered = Boolean(q || type)
+  const filtered = Boolean(q || type || status)
   const label = loadError
     ? ""
     : total === 0
       ? filtered
         ? "Sin resultados"
-        : "Nada pendiente"
-      : `${total} ${total === 1 ? "caso" : "casos"} para revisar · el que más espera primero`
+        : "Sin verificaciones"
+      : `${total} ${total === 1 ? "verificación" : "verificaciones"} · la última de identidad y de licencia de cada persona, la más nueva primero`
   const href = (n: number) => {
     const qs = query(n)
     return qs.size ? `/kyc?${qs}` : "/kyc"
@@ -72,8 +76,8 @@ export default async function Page({
             KYC
           </h1>
           <p className="text-sm text-fg2">
-            Verificaciones de identidad y licencia que Didit dejó para revisión
-            manual. Abrí un caso para aprobarlo o rechazarlo.
+            Verificaciones de identidad y licencia registradas en Didit. Abrí
+            una para ver el documento, los puntajes, la IP y las alertas.
           </p>
         </div>
         {loadError && (
@@ -81,7 +85,13 @@ export default async function Page({
             <AlertDescription>{loadError}</AlertDescription>
           </Alert>
         )}
-        <KycFilters initialQuery={q} initialType={type} label={label}>
+        <KycFilters
+          initialQuery={q}
+          initialType={type}
+          initialStatus={status}
+          counts={data?.statusCounts ?? null}
+          label={label}
+        >
           {data && <KycRows rows={data.items} filtered={filtered} />}
           {data && data.total > KYC_PAGE_SIZE && (
             <Pager

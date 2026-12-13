@@ -5,6 +5,9 @@ import type {
   AdminKycDecisionRequest,
   AdminKycDecisionResponse,
   AdminKycEvidence,
+  AdminKycReviewStatusFilter,
+  AdminKycPersonStatusRequest,
+  AdminKycPersonStatusResponse,
   AdminKycReviewDetail,
   AdminKycReviewPage,
   AdminKycVerificationType,
@@ -33,6 +36,7 @@ const path = (sessionId: string) =>
 export async function listKycReviews(input: {
   q: string
   type?: AdminKycVerificationType
+  status?: AdminKycReviewStatusFilter
   page: number
 }): Promise<AdminKycReviewPage> {
   if (mockEnabled()) return mockListKycReviews(input)
@@ -42,6 +46,7 @@ export async function listKycReviews(input: {
   })
   if (input.q) query.set("q", input.q)
   if (input.type) query.set("type", input.type)
+  if (input.status) query.set("status", input.status)
   return gateway<AdminKycReviewPage>(`/admin/kyc/reviews?${query}`, {
     accessToken: await token(),
   })
@@ -74,6 +79,33 @@ export const getKycEvidence = cache(
 )
 
 /** `POST /admin/kyc/reviews/:sessionId/decision`. Escritura: sin reintento automático. */
+const diditPath = (userId: string) =>
+  `/admin/users/${encodeURIComponent(userId)}/didit-status`
+
+/** `GET /admin/users/:id/didit-status`: estado de la persona en Didit (`null` si Didit no la conoce). */
+export async function getDiditStatus(
+  userId: string
+): Promise<AdminKycPersonStatusResponse> {
+  if (mockEnabled()) return { userId, personStatus: "active" }
+  return gateway<AdminKycPersonStatusResponse>(diditPath(userId), {
+    accessToken: await token(),
+    timeoutMs: EVIDENCE_TIMEOUT_MS,
+  })
+}
+
+/** `POST /admin/users/:id/didit-status`: aprueba (activa) o bloquea a la persona en Didit. */
+export async function setDiditStatus(
+  userId: string,
+  body: AdminKycPersonStatusRequest
+): Promise<AdminKycPersonStatusResponse> {
+  if (mockEnabled()) return { userId, personStatus: body.status }
+  return gateway<AdminKycPersonStatusResponse>(diditPath(userId), {
+    body,
+    accessToken: await token(),
+    timeoutMs: DECISION_TIMEOUT_MS,
+  })
+}
+
 export async function decideKycReview(
   sessionId: string,
   body: AdminKycDecisionRequest
