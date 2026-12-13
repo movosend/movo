@@ -8,7 +8,7 @@ import { useThemeColors } from "../../src/hooks/use-theme-colors";
 /** Segundos de espera: dan tiempo a mandar la app a segundo plano o cerrarla del todo. */
 export const DEV_PUSH_DELAY_SECONDS = 10;
 
-type IdField = "shipmentId" | "offerId" | "tripId" | "transferId";
+type IdField = "shipmentId" | "offerId" | "tripId" | "transferId" | "disputeId";
 type Ids = Record<IdField, string>;
 
 /** Un ejemplo por `data.type` que manda el backend (MOVO-281/MOVO-240). Los ids salen de los
@@ -27,6 +27,8 @@ const EXAMPLES: { label: string; build: (ids: Ids) => Record<string, string> }[]
   { label: "Salió de viaje", build: ({ shipmentId, tripId }) => ({ type: "trip_started", shipmentId, tripId }) },
   { label: "Calificación pendiente", build: ({ shipmentId }) => ({ type: "rating_pending", shipmentId }) },
   { label: "Transportista cerca", build: ({ shipmentId }) => ({ type: "carrier_nearby", shipmentId }) },
+  { label: "Disputa abierta (MOVO-335)", build: ({ disputeId, shipmentId }) => ({ type: "dispute_opened", disputeId, shipmentId }) },
+  { label: "Disputa resuelta (MOVO-335)", build: ({ disputeId, shipmentId }) => ({ type: "dispute_resolved", disputeId, shipmentId }) },
   { label: "Paquete compatible", build: ({ shipmentId, tripId }) => ({ type: "trip_match", tripId, shipmentId }) },
   { label: "Recordatorio de viaje", build: ({ tripId }) => ({ type: "trip_reminder", tripId }) },
   { label: "Viaje auto-creado", build: ({ tripId }) => ({ type: "trip_auto_created", tripId }) },
@@ -46,6 +48,7 @@ const ID_FIELDS: { key: IdField; label: string }[] = [
   { key: "offerId", label: "offerId" },
   { key: "tripId", label: "tripId" },
   { key: "transferId", label: "transferId" },
+  { key: "disputeId", label: "disputeId" },
 ];
 
 function routeLabel(data: Record<string, string>): string | null {
@@ -64,7 +67,7 @@ function routeLabel(data: Record<string, string>): string | null {
 export function DevPushRoutingSection() {
   const colors = useThemeColors();
   const [expanded, setExpanded] = useState(false);
-  const [ids, setIds] = useState<Ids>({ shipmentId: "", offerId: "", tripId: "", transferId: "" });
+  const [ids, setIds] = useState<Ids>({ shipmentId: "", offerId: "", tripId: "", transferId: "", disputeId: "" });
   const [status, setStatus] = useState<string | null>(null);
   const Chevron = expanded ? ChevronUp : ChevronDown;
 

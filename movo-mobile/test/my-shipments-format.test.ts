@@ -164,6 +164,14 @@ describe("presentMyShipment", () => {
     expect(present(shipment({ status: ShipmentStatus.CANCELLED })).pill?.label).toBe("CANCELADO");
   });
 
+  it("MOVO-365: un completed que cerró una disputa sin entrega dice Cerrado por disputa, no Entregado", () => {
+    const closed = present(shipment({ status: ShipmentStatus.COMPLETED, closedByDispute: true }));
+    expect(closed.pill).toEqual({ label: "CERRADO POR DISPUTA", tone: "neutral" });
+    expect(closed.statusLabel).toBe("Cerrado por disputa");
+    expect(present(shipment({ status: ShipmentStatus.COMPLETED, closedByDispute: false })).pill?.label).toBe("ENTREGADO");
+    expect(present(shipment({ status: ShipmentStatus.DISPUTED })).pill).toEqual({ label: "EN DISPUTA", tone: "warning" });
+  });
+
   it("MOVO-275: quien transfirió la recepción lo ve en el historial con la pill Transferido", () => {
     const p = present(
       shipment({

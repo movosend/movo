@@ -1,7 +1,7 @@
 # Términos y Condiciones de Uso de MOVO
 
-**Versión**: 0.2 (borrador de trabajo)
-**Última actualización**: 2026-11-09
+**Versión**: 0.3 (borrador de trabajo)
+**Última actualización**: 2026-12-05
 **Vigencia**: aún no publicada / no vigente
 
 > ## ⚠️ Aviso académico — leer antes de usar este documento
@@ -14,9 +14,6 @@
 > publicarlo como términos vigentes para usuarios reales fuera del ámbito de
 > evaluación académica, debe ser revisado y validado por un abogado/a
 > matriculado/a.
->
-> Los campos marcados `[A COMPLETAR]` requieren una decisión del equipo antes
-> de considerarse un documento definitivo.
 
 ## 0. Índice
 
@@ -227,11 +224,50 @@ suspender la cuenta del Emisor infractor (sección 14).
   euclidiana + peso + tipo de paquete), no un cálculo de mercado en tiempo
   real basado en demanda o combustible. El precio final de cada Envío es
   siempre el que resulta de la oferta aceptada, no el sugerido.
-- El pago del Emisor queda retenido (hold) hasta el momento correspondiente
-  del ciclo de vida del Envío, y se libera al Transportista tras la
-  confirmación de entrega — la mecánica exacta de esta retención depende de
-  la integración vigente con Mercado Pago, que puede evolucionar.
+- **Pago con tarjeta**: al aceptar la oferta, o cuando se acerca la fecha de
+  retiro si todavía falta, el Emisor confirma el pago y Mercado Pago **reserva** ese monto en su medio de pago
+  (no lo cobra todavía). La reserva se cobra recién al confirmarse la entrega
+  mediante el handshake, y en ese momento se acredita al Transportista lo que
+  le corresponde. Si el Envío se cancela antes, la reserva se libera, salvo la
+  penalidad que corresponda según la sección 10.
+- **Pago en efectivo**: si el Envío se acordó en efectivo, el Emisor le paga
+  el precio acordado directamente al Transportista y MOVO no interviene en ese
+  pago. Al confirmarse la entrega, la comisión de MOVO se registra como deuda
+  en la cuenta corriente del Transportista (sección 7.1). Un Emisor con deuda
+  pendiente no puede elegir pagar en efectivo, y un Transportista cuya deuda
+  supere el tope que informa la app no puede ofertar en Envíos en efectivo.
 - Todos los precios se expresan en pesos argentinos (ARS).
+
+### 7.1 Cuenta corriente del usuario
+
+Cada usuario tiene una **cuenta corriente** en MOVO, única para la persona y
+común a sus dos roles: una deuda generada como Emisor se puede saldar
+operando como Transportista, y viceversa. La app muestra el saldo y el
+detalle de cada movimiento.
+
+- **Qué la compone**: las penalidades por cancelar que no se cobraron en el
+  momento (sección 10) y las comisiones de MOVO de los Envíos pagados en
+  efectivo. También puede tener créditos a favor, como la compensación que
+  recibe el Transportista cuando el Emisor cancela tarde un Envío en
+  efectivo; un crédito se descuenta de las deudas de la misma cuenta.
+- **Cómo se cobra**:
+  - **En tu próxima operación con tarjeta, en cualquier rol**: como
+    Transportista, se descuenta de lo que cobrás por el Envío; como Emisor,
+    se suma como recargo al monto que pagás. En los dos casos el cobro por
+    operación tiene un **tope del 30 % del precio del Envío**, y la deuda que
+    exceda ese tope queda para las operaciones siguientes. Antes de confirmar
+    el pago, el Emisor ve el total con el recargo incluido; si el total
+    cambió, el pago no se hace. El recargo no altera lo que cobra el
+    Transportista de ese Envío.
+  - **Con un pago voluntario con tarjeta**, en cualquier momento, desde
+    "Pagar mi saldo".
+- **Deuda vencida**: una deuda con **más de 14 días** sin saldar **impide
+  operar como Transportista** (declarar viajes, ofertar, editar ofertas e
+  iniciar viajes) hasta que se salde. Como Emisor se puede seguir operando con
+  tarjeta, y la deuda se cobra como recargo según el punto anterior.
+- Lo que MOVO cobra por penalidades registradas como deuda queda
+  para MOVO y no compensa a la contraparte del Envío, salvo en los casos en
+  que la sección 10 dice lo contrario.
 
 ## 8. Formación del contrato de transporte entre Emisor y Transportista
 
@@ -261,24 +297,127 @@ contrato de transporte descripto en este artículo.
 
 ## 10. Cancelaciones y penalidades
 
-- Un Envío puede cancelarse por el Emisor mientras no tenga fondos
-  confirmados con un Transportista asignado, sin penalidad.
-- Cancelar un Envío con un Transportista ya asignado y fondos comprometidos
-  puede estar sujeto a una penalidad, según el estado del Envío al momento de
-  la cancelación — la mecánica de penalidades ligada a la liberación de
-  fondos retenidos está `[A COMPLETAR — pendiente de definición final del
-  circuito de retención y liberación de pagos]`.
+Las penalidades de esta sección se miden siempre contra el **inicio de la
+ventana de retiro acordada** (la que quedó fijada al aceptarse la oferta) y se
+calculan sobre el **precio acordado** del Envío.
+
+### 10.1 Cancelación por el Emisor
+
+- **Sin Transportista asignado o sin pago reservado**: el Emisor puede
+  cancelar sin cargo.
+- **Con Transportista asignado y el pago reservado**:
+  - con **12 horas o más** de anticipación al inicio de la ventana de retiro:
+    sin cargo, y se libera toda la reserva;
+  - con **menos de 12 horas** de anticipación y la ventana de retiro todavía
+    abierta: el Emisor paga una **penalidad del 25 % del precio acordado**,
+    que se cobra de la reserva; el resto de la reserva se libera;
+  - con la ventana de retiro **ya cerrada**: sin cargo, porque quien no se
+    presentó fue el Transportista. La excepción es que la app haya registrado
+    por GPS que el Transportista llegó al punto de retiro: en ese caso
+    corresponde la penalidad del 25 %.
+- **Monto confirmado**: antes de cancelar, la app le muestra al Emisor el
+  monto exacto de la penalidad, si la hay. Si al confirmar el monto ya no es
+  el que vio (por ejemplo, porque pasó el plazo de 12 horas), la cancelación
+  no se hace y no se cobra nada; el Emisor ve el monto nuevo y decide otra
+  vez.
+- **Si la penalidad no se puede cobrar de la reserva** (por ejemplo, porque la
+  reserva venció o porque el monto no alcanza para cubrir las comisiones del
+  cobro), la reserva se libera entera y la penalidad queda como **deuda en la
+  cuenta corriente** del Emisor (sección 7.1).
+- **Qué recibe el Transportista**: cuando la penalidad se cobra de la
+  reserva, el Transportista recibe una **compensación neta**, que es menor al
+  25 % del precio porque de la penalidad se descuentan la comisión de MOVO y
+  la de Mercado Pago. La app le informa el monto real. Cuando la penalidad
+  queda como deuda, el Transportista no recibe compensación.
+- **Envíos en efectivo**: como no hay pago reservado, la penalidad del 25 %
+  queda como deuda en la cuenta corriente del Emisor, y al Transportista se le
+  acredita en su cuenta corriente la misma compensación neta que recibiría en
+  un Envío con tarjeta.
+- Cancelar con penalidad no afecta la reputación del Emisor.
+
+### 10.2 Baja del Transportista
+
+- El Transportista puede bajarse de un Envío que tiene asignado, con los
+  mismos tramos de 12 horas: con 12 horas o más de anticipación al inicio de
+  la ventana de retiro, sin cargo; con menos de 12 horas, una penalidad del
+  25 % del precio acordado.
+- La regla aplica aunque el Emisor todavía no haya confirmado el pago, y
+  también con la ventana de retiro ya cerrada, hasta que MOVO cancele el
+  Envío por retiro no realizado.
+- Cuando el Transportista se baja, el Envío **se vuelve a publicar** para que
+  otros Transportistas oferten, y el **Emisor recupera toda la reserva y no
+  paga nada**.
+- La penalidad del Transportista no se cobra de ninguna reserva: queda como
+  **deuda en su cuenta corriente** (sección 7.1) y es para MOVO; no compensa
+  al Emisor. Antes de confirmar la baja, la app le muestra el monto, con la
+  misma regla de monto confirmado de la sección 10.1.
+- Si el Transportista no se presenta al retiro sin bajarse, MOVO cancela el
+  Envío pasado el plazo de retiro. Si la app registró que el Transportista no
+  llegó al punto de retiro, se le aplica la misma penalidad como deuda; si
+  registró que llegó pero el retiro no se concretó, MOVO abre una disputa
+  (sección 11).
+
+### 10.3 Receptor
+
 - Un Receptor puede rechazar la recepción de un Envío antes de que sea
-  publicado a Transportistas.
+  publicado a Transportistas, sin costo para nadie.
 
 ## 11. Disputas y reclamos
 
-- Ante una controversia (paquete dañado, no entregado, contenido distinto al
-  declarado, etc.), cualquiera de las partes puede iniciar una disputa dentro
-  de la app.
-- Un Administrador de MOVO revisa la evidencia disponible (fotos, eventos del
-  Envío, calificaciones, comunicación registrada en la plataforma) y puede
-  proponer una resolución.
+### 11.1 Quién puede abrir una disputa y cuándo
+
+- Ante una controversia (paquete dañado, no entregado, entregado a otra
+  persona u otro problema), **cualquiera de las tres partes del Envío**
+  (Emisor, Transportista o Receptor) puede abrir una disputa desde la app.
+- Se puede abrir mientras el Envío está **en camino**, o **hasta 7 días
+  después de la entrega**. Pasado ese plazo ya no se puede abrir.
+- Cada Envío admite **una sola disputa abierta a la vez**. Una vez que un
+  Administrador resuelve la disputa de un Envío, esa resolución es definitiva
+  dentro de la plataforma y no se puede abrir otra sobre el mismo Envío.
+
+### 11.2 Disputas que abre MOVO
+
+MOVO abre una disputa automáticamente, sin que nadie la pida, cuando:
+
+- el Envío lleva **en camino más tiempo del esperado** (pasado un margen
+  sobre la entrega estimada, primero se lo muestra como "Demorado" y se le
+  avisa al Transportista; si sigue sin entregarse, pasa a disputa); o
+- el **retiro no se concreta** aunque la app registró que el Transportista
+  llegó al punto de retiro.
+
+### 11.3 Expediente
+
+- Quien abre la disputa indica el **motivo**, una **descripción** y puede
+  adjuntar **fotos**.
+- Cada una de las otras partes puede presentar **un descargo**, con texto y
+  fotos, y quien abrió la disputa puede **ampliar su evidencia una vez**. En
+  una disputa abierta por MOVO, todas las partes pueden presentar su
+  descargo.
+- Un Administrador de MOVO revisa el expediente y la evidencia disponible en
+  la plataforma (eventos del Envío, confirmaciones de handshake, ubicación
+  registrada, comunicación en la app).
+
+### 11.4 Efectos mientras la disputa está abierta
+
+- El Transportista del Envío **no puede declarar viajes, ofertar, editar
+  ofertas ni iniciar viajes** hasta que la disputa se resuelva. La excepción
+  es la disputa por un retiro no concretado (sección 11.2), que no lo
+  bloquea.
+- **Ninguna de las partes puede dar de baja su cuenta** mientras tenga una
+  disputa abierta (sección 14).
+- Abrir una disputa no mueve el dinero: lo que se cobra, se libera o se
+  reembolsa lo define la resolución.
+
+### 11.5 Resolución
+
+- Un Administrador decide la disputa **a favor del Emisor**, **a favor del
+  Transportista** o con un **reparto parcial** entre los dos, y esa decisión
+  define qué se le reembolsa al Emisor y qué cobra el Transportista. Si el
+  dinero ya no está reservado, el ajuste puede hacerse a través de la cuenta
+  corriente (sección 7.1).
+- Las partes reciben un aviso y ven en la app **el resultado** de la
+  disputa, pero no el razonamiento interno del Administrador ni los montos
+  internos de la resolución.
 - **MOVO no garantiza un resultado específico de la disputa ni actúa como
   árbitro con poder vinculante** — su rol es de mediación de buena fe sobre
   la base de la información disponible en la plataforma. Las partes conservan

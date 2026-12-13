@@ -1,5 +1,6 @@
 import type { ShipmentStatus } from "@movo/shared/dist/types/shipment";
 import type { ReceiverTransferRequest } from "@movo/shared/dist/types/receiver-transfer";
+import type { ResolvedDisputeSummary } from "@movo/shared/dist/types/dispute";
 import {
   ArrowLeftRight,
   Clock,
@@ -11,7 +12,7 @@ import { ShipmentStatus as Status } from "@movo/shared/dist/types/shipment";
 import type { ShipmentEvent } from "../../src/api/shipments-client";
 import { usePublicProfile } from "../../src/hooks/use-profile";
 import { useShipmentRatings } from "../../src/hooks/use-ratings";
-import { useShipmentEvents } from "../../src/hooks/use-shipments";
+import { useShipment, useShipmentEvents } from "../../src/hooks/use-shipments";
 import { useShipmentReceiverTransfers } from "../../src/hooks/use-receiver-transfers";
 import {
   receiverTransferDetail,
@@ -30,6 +31,7 @@ import { getFirstName } from "../../src/lib/profile-format";
 import { useAuthStore } from "../../src/store/auth-store";
 import {
   formatEventTimestamp,
+  isDisputeResolution,
   isOfferAcceptance,
   remainingLifecycleSteps,
   shipmentActorLabel,
@@ -40,7 +42,8 @@ import {
   shipmentStatusTone,
 } from "../../src/lib/shipment-format";
 import { ErrorBanner } from "../ui/error-banner";
-import { SHIPMENT_STATUS_ICON, SHIPMENT_STATUS_TONE_STYLE } from "./shipment-status-visual";
+import { disputeOutcomeText, resolvedDisputeByEvent } from "../../src/lib/dispute-format";
+import { DISPUTE_RESOLUTION_VISUAL, SHIPMENT_STATUS_ICON, SHIPMENT_STATUS_TONE_STYLE } from "./shipment-status-visual";
 import { SkeletonBlock } from "../ui/skeleton-block";
 
 export interface TimelineSectionProps {
@@ -133,7 +136,9 @@ function EventRow({
   receiverFirstName,
   carrierFirstName,
   isReceiver,
+  resolvedDispute,
 }: {
+  resolvedDispute: ResolvedDisputeSummary | null;
   event: ShipmentEvent;
   isCurrent: boolean;
   isLast: boolean;
@@ -146,7 +151,8 @@ function EventRow({
   const colors = useThemeColors();
   // Una aceptación en efectivo cae directo en `assigned`: se dibuja como "transportista elegido", no como pago reservado.
   const visualStatus = isOfferAcceptance(event.toStatus, event.fromStatus) ? Status.ASSIGNMENT_PENDING : event.toStatus;
-  const tone = SHIPMENT_STATUS_TONE_STYLE[shipmentStatusTone(visualStatus)];
+  const disputeResolution = isDisputeResolution(event.toStatus, event.fromStatus);
+  const tone = disputeResolution ? DISPUTE_RESOLUTION_VISUAL : SHIPMENT_STATUS_TONE_STYLE[shipmentStatusTone(visualStatus)];
   const timestamp = formatEventTimestamp(event.createdAt);
   // MOVO-253: tras elegir otro receptor, `parties.receiverId` es el receptor NUEVO — un
   // rechazo anterior lo hizo otra persona y no puede tomar su nombre ni su rol.
@@ -166,11 +172,24 @@ function EventRow({
       : shipmentActorLabel(event.actorId, parties, currentUserId, {
           receiverName: receiverFirstName,
         });
-  const detail = shipmentEventDetail(event.toStatus, event.fromStatus);
+  // DD-056: la resolución de una disputa dice el resultado visto por quien mira, como la tarjeta del chat.
+  const viewerRole =
+    currentUserId === null
+      ? null
+      : currentUserId === parties.senderId
+        ? "sender"
+        : currentUserId === parties.carrierId
+          ? "carrier"
+          : currentUserId === parties.receiverId
+            ? "receiver"
+            : null;
+  const detail = disputeResolution
+    ? disputeOutcomeText(resolvedDispute?.outcome ?? null, viewerRole)
+    : shipmentEventDetail(event.toStatus, event.fromStatus);
 
   return (
     <TimelineRow
-      Icon={SHIPMENT_STATUS_ICON[visualStatus] ?? Clock}
+      Icon={disputeResolution ? DISPUTE_RESOLUTION_VISUAL.Icon : (SHIPMENT_STATUS_ICON[visualStatus] ?? Clock)}
       iconColor={tone.iconColor ?? colors.fg3}
       circleClass={tone.bgClass}
       railClass="bg-border"
@@ -205,7 +224,7 @@ function EventRow({
         ) : null}
       </View>
       {detail ? <Text className="mt-1 font-sans text-small text-fg-3">{detail}</Text> : null}
-      {event.reason && shouldShowEventReason(event.toStatus) ? (
+      {event.reason && shouldShowEventReason(event.toStatus, event.fromStatus) ? (
         <Text className="mt-2 font-sans text-small text-fg-2">{event.reason}</Text>
       ) : null}
     </TimelineRow>
@@ -404,6 +423,8 @@ export function TimelineSection({ shipmentId, parties, testID }: TimelineSection
   // MOVO-275: si falla, la línea de tiempo se muestra igual, sin las transferencias.
   const { data: transfers } = useShipmentReceiverTransfers(shipmentId);
   const { data: ratings } = useShipmentRatings(shipmentId);
+  // MOVO-363: de ahí sale a favor de quién se resolvió cada disputa (la query del detalle ya está en caché).
+  const { data: shipment } = useShipment(shipmentId);
   const { data: receiverProfile } = usePublicProfile(parties.receiverId);
   const { data: carrierProfile } = usePublicProfile(parties.carrierId ?? undefined);
   const currentUserId = useAuthStore((state) => state.user?.userId ?? null);
@@ -446,6 +467,7 @@ export function TimelineSection({ shipmentId, parties, testID }: TimelineSection
   // envío), no desde `shipment.status`: la línea de tiempo se lee entera contra una
   // sola fuente, así nunca puede mostrar un paso ya cumplido como pendiente si una de
   // las dos queries quedó desactualizada respecto de la otra.
+  const resolvedDisputes = resolvedDisputeByEvent(events, shipment?.resolvedDisputes);
   const pendingSteps = remainingLifecycleSteps(events[events.length - 1].toStatus);
 
   // MOVO-275 AC7: las solicitudes de transferencia se intercalan por fecha con los
@@ -484,6 +506,7 @@ export function TimelineSection({ shipmentId, parties, testID }: TimelineSection
             receiverFirstName={receiverFirstName}
             carrierFirstName={carrierFirstName}
             isReceiver={isReceiver}
+            resolvedDispute={resolvedDisputes.get(item.event.id) ?? null}
           />
         );
       })}

@@ -278,6 +278,11 @@ describe("atribución del no-retiro (Postgres, MOVO-270 / DD-052)", () => {
         expect.objectContaining({ reason: "pickup_no_show", openedBy: null, status: "open" }),
       ]);
       expect(sendPush.mock.calls.map(([input]) => input.title)).toEqual(["Envío en disputa", "Envío en disputa", "Envío en disputa"]);
+      // MOVO-335: cada push lleva el id de la disputa de sistema para abrir el expediente.
+      const dispute = await app.db.dispute.findFirstOrThrow({ where: { shipmentId } });
+      for (const [input] of sendPush.mock.calls) {
+        expect(input.data).toEqual({ type: "dispute_opened", disputeId: dispute.id, shipmentId });
+      }
     });
 
     it("AC10: viaje activo sin posiciones -> sin evidencia, cancela sin culpables ni penalidad", async () => {

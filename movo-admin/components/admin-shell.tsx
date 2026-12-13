@@ -51,9 +51,9 @@ import {
 } from "@/components/support/support-provider"
 import type { ReactNode, CSSProperties } from "react"
 
-/** Reportería (MOVO-345): el breadcrumb es "Panel / Reportería / Métricas". */
+/** Reportería (MOVO-345): el breadcrumb es "Panel / Reportería / Reportes". */
 const REPORTS = [
-  { href: "/metrics", label: "Métricas", icon: Activity },
+  { href: "/metrics", label: "Reportes", icon: Activity },
   { href: "/audit-log", label: "Bitácora", icon: ScrollText },
 ] as const
 const LIVE = [

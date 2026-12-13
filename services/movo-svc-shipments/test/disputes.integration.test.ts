@@ -119,8 +119,8 @@ describe("disputas (Postgres, MOVO-334)", () => {
       url: `/shipments/${shipmentId}/disputes`,
       headers: { "x-user-id": userId },
       payload: {
-        reason: DisputeReason.DAMAGED,
-        description: "El paquete llegó roto",
+        reason: DisputeReason.NOT_DELIVERED,
+        description: "El paquete no llega",
         ...payload,
       },
     });
@@ -235,8 +235,8 @@ describe("disputas (Postgres, MOVO-334)", () => {
           shipmentId: parties.shipmentId,
           openedBy: callerId,
           openedByRole: role,
-          reason: DisputeReason.DAMAGED,
-          description: "El paquete llegó roto",
+          reason: DisputeReason.NOT_DELIVERED,
+          description: "El paquete no llega",
           status: "open",
           photos: [],
           statements: [],
@@ -402,6 +402,41 @@ describe("disputas (Postgres, MOVO-334)", () => {
       ).toBe(400);
       expect(await app.db.dispute.count()).toBe(0);
     });
+  });
+
+  describe("motivos según el estado", () => {
+    it.each([DisputeReason.DAMAGED, DisputeReason.WRONG_DELIVERY])(
+      "en camino, %s es 422 DISPUTE_REASON_NOT_ALLOWED y el envío no cambia",
+      async (reason) => {
+        const { shipmentId, receiverId } = await shipmentIn(ShipmentStatus.IN_TRANSIT);
+
+        const response = await openDispute(shipmentId, receiverId, { reason });
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json().error.code).toBe("DISPUTE_REASON_NOT_ALLOWED");
+        expect((await shipmentRepo.findById(shipmentId))?.status).toBe(ShipmentStatus.IN_TRANSIT);
+        expect(await app.db.dispute.count()).toBe(0);
+      },
+    );
+
+    it("en camino, otro motivo se abre", async () => {
+      const { shipmentId, senderId } = await shipmentIn(ShipmentStatus.IN_TRANSIT);
+
+      expect((await openDispute(shipmentId, senderId, { reason: DisputeReason.OTHER })).statusCode).toBe(201);
+    });
+
+    it.each([
+      [ShipmentStatus.DELIVERED, DisputeReason.DAMAGED],
+      [ShipmentStatus.COMPLETED, DisputeReason.DAMAGED],
+      [ShipmentStatus.COMPLETED, DisputeReason.WRONG_DELIVERY],
+    ])(
+      "%s admite %s",
+      async (status, reason) => {
+        const { shipmentId, senderId } = await shipmentIn(status, 1);
+
+        expect((await openDispute(shipmentId, senderId, { reason })).statusCode).toBe(201);
+      },
+    );
   });
 
   describe("evidencia (AC5)", () => {
@@ -630,6 +665,69 @@ describe("disputas (Postgres, MOVO-334)", () => {
       const offers = await app.inject({ method: "GET", url: "/offers/mine", headers });
       expect(offers.statusCode).toBe(200);
       expect(offers.json().items[0].shipment.dispute).toMatchObject(expected);
+    });
+
+    it("el detalle del envío trae las disputas resueltas aparte de `dispute`, sin montos (MOVO-363)", async () => {
+      const carrierId = randomUUID();
+      const trip = await activeTrip(carrierId);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+      await shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, "reclamo", {
+        dispute: { openedBy: null, openedByRole: null, reason: DisputeReason.PICKUP_NO_SHOW, description: "No se retiró" },
+      });
+      const headers = { "x-user-id": carrierId, "x-user-roles": "carrier" };
+
+      // Sin resolver: `dispute` la trae y `resolvedDisputes` queda vacío.
+      const open = (await app.inject({ method: "GET", url: `/shipments/${shipmentId}`, headers })).json();
+      expect(open.dispute).toMatchObject({ reason: DisputeReason.PICKUP_NO_SHOW });
+      expect(open.resolvedDisputes).toEqual([]);
+
+      const resolvedAt = new Date("2026-11-18T15:00:00.000Z");
+      await app.db.dispute.updateMany({
+        where: { shipmentId },
+        data: {
+          status: "resolved",
+          outcome: "carrier",
+          resolvedAt,
+          carrierAmountArs: 1000,
+          senderAmountArs: 0,
+          reasoning: "razonamiento interno del admin",
+        },
+      });
+      await app.db.shipment.update({ where: { id: shipmentId }, data: { status: ShipmentStatus.COMPLETED } });
+
+      const resolved = (await app.inject({ method: "GET", url: `/shipments/${shipmentId}`, headers })).json();
+      expect(resolved.dispute).toBeNull();
+      expect(resolved.resolvedDisputes).toEqual([
+        {
+          id: expect.any(String),
+          reason: DisputeReason.PICKUP_NO_SHOW,
+          openedByRole: null,
+          openedAt: expect.any(String),
+          outcome: "carrier",
+          resolvedAt: resolvedAt.toISOString(),
+        },
+      ]);
+      // DD-056: ni montos ni el razonamiento del admin.
+      expect(JSON.stringify(resolved.resolvedDisputes)).not.toMatch(/Amount|reasoning|razonamiento/);
+    });
+
+    it("quien no es parte del envío no recibe las disputas resueltas (MOVO-363)", async () => {
+      const carrierId = randomUUID();
+      const trip = await activeTrip(carrierId);
+      const { shipmentId } = await attachAcceptedPackage(app.db, trip, ShipmentStatus.IN_TRANSIT);
+      await shipmentRepo.updateStatus(shipmentId, ShipmentStatus.DISPUTED, null, "reclamo", {
+        dispute: { openedBy: null, openedByRole: null, reason: DisputeReason.DAMAGED, description: "Llegó roto" },
+      });
+      await app.db.dispute.updateMany({ where: { shipmentId }, data: { status: "resolved", outcome: "sender", resolvedAt: new Date() } });
+      await app.db.shipment.update({ where: { id: shipmentId }, data: { status: ShipmentStatus.CANCELLED } });
+
+      const response = await app.inject({
+        method: "GET",
+        url: `/shipments/${shipmentId}`,
+        headers: { "x-user-id": randomUUID(), "x-user-roles": "carrier" },
+      });
+      if (response.statusCode === 200) expect(response.json().resolvedDisputes).toEqual([]);
+      else expect([403, 404]).toContain(response.statusCode);
     });
 
     it("con otro paquete todavía en viaje, el viaje sigue en curso", async () => {

@@ -98,7 +98,8 @@ export async function shipmentDisputeRoutes(
           "MOVO-334: el emisor, el receptor o el transportista (cualquier otro: 403). Estados: " +
           "`in_transit`, o `delivered`/`completed` dentro de los 7 días desde el handshake de " +
           "entrega (DD-054). 422 DISPUTE_NOT_ALLOWED fuera de esos estados, " +
-          "DISPUTE_WINDOW_EXPIRED pasada la ventana; 409 DISPUTE_ALREADY_OPEN " +
+          "DISPUTE_WINDOW_EXPIRED pasada la ventana, DISPUTE_REASON_NOT_ALLOWED si el motivo no " +
+          "corresponde al estado (en `in_transit`, solo `not_delivered` y `other`); 409 DISPUTE_ALREADY_OPEN " +
           "(`details.disputeId`) si ya hay una abierta. El envío pasa a `disputed`; no libera " +
           "ni captura el hold. Avisa por push a las tres partes y alerta al equipo.",
         tags: ["disputes"],

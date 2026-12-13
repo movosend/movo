@@ -21,6 +21,34 @@ const base: CarrierRequirementsChecklistProps = {
 describe("CarrierRequirementsChecklist (MOVO-117)", () => {
   beforeEach(() => jest.clearAllMocks());
 
+  describe("MOVO-335: disputa abierta", () => {
+    const withDispute: CarrierRequirementsChecklistProps = {
+      ...base,
+      missing: ["no_open_dispute"],
+      licenseStatus: KycStatus.APPROVED,
+      mpStatus: "linked",
+    };
+
+    it("suma la fila arriba, pendiente, y su CTA abre el expediente", async () => {
+      const onPressDispute = jest.fn();
+      const { getByTestId, getByText } = await render(
+        <CarrierRequirementsChecklist {...withDispute} onPressDispute={onPressDispute} />,
+      );
+
+      expect(getByText("Disputa abierta")).toBeTruthy();
+      expect(getByTestId("cl-counter").props.children).toEqual([2, "/", 3]);
+      await fireEvent.press(getByTestId("cl-dispute-cta"));
+      expect(onPressDispute).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin el id de la disputa (sin handler) la fila va sin CTA", async () => {
+      const { getByTestId, queryByTestId } = await render(<CarrierRequirementsChecklist {...withDispute} />);
+
+      expect(getByTestId("cl-dispute")).toBeTruthy();
+      expect(queryByTestId("cl-dispute-cta")).toBeNull();
+    });
+  });
+
   describe("variante: faltan las dos", () => {
     it("muestra 0/2, las dos filas pendientes con su CTA y la intro del contexto", async () => {
       const { getByTestId, getByText, queryByText } = await render(<CarrierRequirementsChecklist {...base} />);

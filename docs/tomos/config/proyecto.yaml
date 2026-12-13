@@ -1,0 +1,88 @@
+# Datos únicos del proyecto: se usan en todas las carátulas, la ficha para Biblioteca y los encabezados.
+universidad: Universidad Tecnológica Nacional
+facultad: Facultad Regional Córdoba
+departamento: Departamento de Ingeniería en Sistemas de Información
+carrera: Ingeniería en Sistemas de Información
+asignatura: Proyecto Final
+curso: 5K3
+turno: Noche
+grupo: 27
+anio: 2026
+categoria: Producto
+organizacion: Proyecto independiente, sin organización cliente
+software: Movo
+subtitulo: Plataforma de logística colaborativa P2P
+lema: Logística para personas
+sitio: movosend.app
+metodologia: Scrum (marco ágil iterativo, sprints de dos semanas gestionados en Linear)
+objetivo: >-
+  Desarrollar una plataforma de logística distribuida peer-to-peer que permita a cualquier
+  persona enviar un paquete a través de otra persona que ya realiza ese recorrido, con
+  seguridad verificable sobre la identidad de las partes, la transferencia de custodia y el
+  pago, sin depender de un intermediario logístico centralizado.
+ambito: >-
+  Producto de software (proyecto independiente, sin organización cliente). Logística
+  colaborativa de paquetes entre particulares, con foco en localidades del interior de
+  Argentina.
+docentes:
+  - rol: Profesor Adjunto
+    nombre: Ing. Sergio Quinteros
+  - rol: Jefa de Trabajos Prácticos
+    nombre: Ing. Cecilia Trettel
+integrantes:
+  - apellido: ARIZA
+    nombre: Alena
+    legajo: "95359"
+    email: arizaalena@gmail.com
+    foto: assets/equipo/alena.jpg
+  - apellido: BORDINO BLANCHE
+    nombre: Juan Cruz
+    legajo: "95008"
+    email: juancruzbordino@gmail.com
+    foto: assets/equipo/juancruz.jpg
+  - apellido: DALMAGRO
+    nombre: Lucas
+    legajo: "94366"
+    email: lucasdalmagro1@gmail.com
+    foto: assets/equipo/lucas.jpg
+  - apellido: VERGARA
+    nombre: Tomás Ignacio
+    legajo: "94197"
+    email: tivergara@outlook.com
+    foto: assets/equipo/tomas.jpg
+  - apellido: YORLANO
+    nombre: Pedro
+    legajo: "95197"
+    email: pedro.yorlano@gmail.com
+    foto: assets/equipo/pedro.jpg
+
+# Página "El equipo" del final de cada tomo: la carta del TextEdit en el escritorio de macOS
+# (plantillas/_equipo_escritorio.html.j2). Título, párrafos y firma salen de acá.
+equipo:
+  titulo: De nosotros, para nosotros.
+  parrafos:
+    - >-
+      Sabemos que puede sonar un poco cliché, pero lo creemos de verdad: a partir de este momento nos convertimos en
+      la nueva generación de profesionales de este país. Y es algo que no podemos minimizar: somos quienes van a
+      construir el futuro de la Argentina y del mundo.
+    - >-
+      La ingeniería toma algo increíble, que es la enorme capacidad del ser humano para imaginar, resolver y crear, y
+      la convierte en bienestar, innovación y progreso para la gente. De ahora en adelante, hacer esto también es
+      nuestra responsabilidad, y no podríamos estar más orgullosos de eso. Nos va a costar, nos va a frustrar, pero
+      vamos a seguir aprendiendo y no tenemos ninguna duda de que vamos a lograr todo lo que nos propongamos.
+    - >-
+      Lo decimos porque nos vimos trabajar mucho. Cinco personas así juntas, con esta capacidad, no son la norma.
+      Tenemos un potencial enorme y futuros increíbles por delante. Y sabemos que estamos destinados a cosas inmensas.
+    - >-
+      Terminar la carrera juntos es un privilegio. Y más allá de Movo, nos llevamos esto: haber terminado el proyecto
+      más grande de nuestras vidas hasta hoy junto a nuestros mejores amigos.
+    - >-
+      A seguir creciendo, aprendiendo y disfrutando juntos todo lo increíble que tiene la vida.
+  firma: Nosotros
+
+# Datos de la edición para la página de créditos. Los campos vacíos no se muestran: completarlos cuando se defina
+# la impresión (pie de imprenta y papel).
+edicion:
+  imprenta: ""          # por ejemplo: "Impreso por <imprenta>, <ciudad>. Impreso en Argentina"
+  papel: ""             # por ejemplo: "Offset de 80 g/m2"
+  fecha_impresion: ""   # por ejemplo: "noviembre de 2026"

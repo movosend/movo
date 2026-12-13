@@ -35,6 +35,9 @@ function showPermissionAlert(mediaType: "cámara" | "fotos") {
   );
 }
 
+/** Pide la URL firmada para subir una foto de `contentLength` bytes. */
+export type PresignPhoto = (contentLength: number) => Promise<{ uploadUrl: string; s3Key: string }>;
+
 /**
  * MOVO-256: fotos de evidencia de un envío de reporte (el original o una entrada).
  * Cada foto sube apenas se elige (`comprimir → presign → PUT`), así se ve el estado
@@ -43,6 +46,18 @@ function showPermissionAlert(mediaType: "cámara" | "fotos") {
  * borra el sweep de huérfanas del backend.
  */
 export function useReportPhotos(userId: string) {
+  const presign = useCallback<PresignPhoto>(
+    (contentLength) => moderationClient.presignReportPhoto(userId, contentLength),
+    [userId],
+  );
+  return useDraftPhotos(presign);
+}
+
+/**
+ * El borrador de fotos de `useReportPhotos` con cualquier presign (MOVO-335: las de una disputa). `presign` tiene que ser
+ * estable (`useCallback`): cambia la identidad de `upload`.
+ */
+export function useDraftPhotos(presign: PresignPhoto) {
   const [photos, setPhotos] = useState<ReportDraftPhoto[]>([]);
   // Espejo síncrono de `photos`: `add` se puede disparar dos veces antes del re-render
   // y el tope por envío tiene que contar las dos.
@@ -62,7 +77,7 @@ export function useReportPhotos(userId: string) {
           return;
         }
         const blob = prepared.blob ?? (await uriToBlob(prepared.uri));
-        const { uploadUrl, s3Key } = await moderationClient.presignReportPhoto(userId, blob.size);
+        const { uploadUrl, s3Key } = await presign(blob.size);
         await uploadBlobToPresignedUrl(uploadUrl, blob, prepared.contentType);
         updatePhoto(id, { status: "uploaded", s3Key });
       } catch (err) {
@@ -72,7 +87,7 @@ export function useReportPhotos(userId: string) {
         });
       }
     },
-    [userId, updatePhoto],
+    [presign, updatePhoto],
   );
 
   const addFrom = useCallback(

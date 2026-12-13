@@ -738,7 +738,7 @@ dato de solo lectura, y una insignia de verificado junto al teléfono):
 `toPrivateProfile()` (`src/models/user-profile.ts`) ahora mapea `user.dni` y
 `user.phoneVerified`, y `privateProfileResponse` (`src/modules/users/users.schema.ts`) los
 declara como `["string", "null"]` y `boolean`, ambos requeridos. El tipo compartido cambió en el mismo commit
-(ver `shared/movo-shared/CLAUDE.md`).
+(ver `shared/movo-shared/HISTORIAL.md`).
 
 No se tocó ningún endpoint de escritura: `patchProfileBody` sigue aceptando solo
 `firstName`/`lastName`, así que mandar `dni` en el `PATCH /users/me` es 400
@@ -1023,7 +1023,7 @@ este entorno.
 ### MOVO-245 — Preferencias de notificación push: modelo, endpoints y enforcement
 
 Sub-issue de backend de MOVO-239/MOVO-240 (catálogo de push, ver
-`shared/movo-shared/CLAUDE.md`). Módulo nuevo `notification-preferences/`:
+`shared/movo-shared/HISTORIAL.md`). Módulo nuevo `notification-preferences/`:
 
 - **Dos tablas nuevas de Prisma**: `NotificationPreference` (toggle maestro
   `pushEnabled` + horario de silencio, una fila por usuario con defaults explícitos —
@@ -1176,7 +1176,7 @@ sampleFirstNames: [] }`.
 Cuatro avisos push nuevos, sobre el modelo de preferencias de MOVO-245: resultado de la verificación
 de identidad/licencia (aprobada, rechazada, en revisión) y cambio confirmado de contraseña, email y
 teléfono. Las categorías `kyc` y `account_security` pasan a `implemented: true` (ver
-`shared/movo-shared/CLAUDE.md`), así que aparecen con toggle real en la pantalla de MOVO-246 sin
+`shared/movo-shared/HISTORIAL.md`), así que aparecen con toggle real en la pantalla de MOVO-246 sin
 tocar mobile. Todo sale por `notifications/send-trigger-push.ts#sendTriggerPush` (renderiza el trigger de
 `@movo/shared`, llama a `sendPushToUser` y se traga cualquier error con un `warn`: el equivalente de
 `sendCustodyPush` de `svc-shipments`).
@@ -1435,6 +1435,10 @@ Las tildes no se tocan: `normalizePersonName` solo ajusta las mayúsculas. `kyc.
 **Detalle de Didit** (`GET /internal/admin/kyc/reviews/:sessionId/evidence`, `kyc-evidence.ts#buildKycEvidence`): pide a Didit la decisión completa y devuelve, con una lista blanca tipada, datos del documento, puntuaciones, IP, alertas, revisiones (sin quién las hizo) y las imágenes como links `https` temporales. No se persiste ni se loguea nada (AC9 prohíbe guardarlo, no mostrarlo), responde `Cache-Control: no-store` y un campo ausente o de otro tipo es `null`, nunca un error. `KYC_EVIDENCE_NOT_FOUND` es 422 y no 404 porque el cliente interno de `svc-admin` lee todo 404 como "no existe el objetivo".
 
 Pendiente: confirmar contra el sandbox de Didit que la `DIDIT_API_KEY` tiene permiso de escritura y si Didit manda un webhook tras `update-status` (el diseño no depende de eso). Contra una sesión real de Didit hay que verificar los nombres de los campos de imagen y puntuación (`reference_image`, `source_image`, `target_image`, `score`, `ip_*`), que salen de su documentación: solo `front_image` está confirmado contra un payload real.
+
+### MOVO-354 — `raterRole` en `RecentRatingComment`
+
+`adapters/shipments-client.ts` toma `raterRole` de `svc-shipments` y `users.schema.ts` lo expone en `recentRatingComments`, `recentRatingCommentsByRole` y `GET /users/:id/ratings`. Opcional y `null` si el servicio de envíos no lo manda (despliegue en cualquier orden), nunca se inventa un rol. `@movo/shared` suma `ShipmentPartyRole` y `RecentRatingComment.raterRole`.
 
 ### Panel de KYC contra la aplicación de producción de Didit (`DIDIT_LIVE_API_KEY`)
 

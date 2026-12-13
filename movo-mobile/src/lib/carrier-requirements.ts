@@ -13,8 +13,10 @@ import { KycStatus } from "@movo/shared/dist/types/user";
  */
 export type ChecklistRequirement = CarrierRequirement | Extract<CashPaymentRequirement, "cash_debt_within_limit">;
 
-/** Orden fijo de la checklist (el del prototipo): primero la licencia, después Mercado Pago, después las deudas. */
+/** Orden fijo de la checklist (el del prototipo): la disputa abierta arriba (MOVO-335), después la licencia, Mercado Pago
+ * y las deudas. */
 export const CARRIER_REQUIREMENT_ORDER: readonly ChecklistRequirement[] = [
+  "no_open_dispute",
   "license",
   "mp_account",
   "no_overdue_debt",
@@ -57,6 +59,14 @@ export function resolveTransportGate(input: {
   return missing.length > 0 ? missing : null;
 }
 
+const REQUIREMENT_BY_CODE: Partial<Record<string, ChecklistRequirement>> = {
+  CARRIER_DISPUTE_OPEN: "no_open_dispute",
+  CARRIER_LICENSE_NOT_APPROVED: "license",
+  CARRIER_MP_ACCOUNT_NOT_LINKED: "mp_account",
+  USER_DEBT_OVERDUE: "no_overdue_debt",
+  CASH_DEBT_LIMIT_EXCEEDED: "cash_debt_within_limit",
+};
+
 /**
  * Requisitos faltantes que informa un 403 del backend (MOVO-116), o `null` si el error es
  * otra cosa. Se decide por `code`, no por status HTTP: `CARRIER_MP_ACCOUNT_NOT_LINKED`
@@ -65,9 +75,9 @@ export function resolveTransportGate(input: {
  * El `code` es solo el primer requisito que falta; la lista completa viene en
  * `details.missingRequirements`. Un 502 `*_SERVICE_UNAVAILABLE` no es un requisito.
  *
- * MOVO-278 (DD-045): `CARRIER_DISPUTE_OPEN` (requisito `no_open_dispute`) tampoco abre la
- * checklist: no es un paso que el transportista pueda completar, se levanta cuando se
- * resuelve la disputa. Devuelve `null` y el caller muestra el mensaje de error.
+ * MOVO-335: `CARRIER_DISPUTE_OPEN` (requisito `no_open_dispute`) también abre la checklist, con una fila "Disputa
+ * abierta" que lleva al expediente (`details.openDisputeId`). No se "completa": se levanta cuando Movo la resuelve
+ * (antes, MOVO-278, devolvía `null` y solo se mostraba el mensaje).
  *
  * MOVO-313 (DD-044): `USER_DEBT_OVERDUE` (requisito `no_overdue_debt`) sí abre la checklist,
  * con una fila "Pagar mi saldo". MOVO-37: lo mismo `CASH_DEBT_LIMIT_EXCEEDED` (requisito
@@ -75,16 +85,7 @@ export function resolveTransportGate(input: {
  */
 export function carrierRequirementsFromError(error: unknown): ChecklistRequirement[] | null {
   if (!(error instanceof ApiError)) return null;
-  const firstMissing: ChecklistRequirement | null =
-    error.code === "CARRIER_LICENSE_NOT_APPROVED"
-      ? "license"
-      : error.code === "CARRIER_MP_ACCOUNT_NOT_LINKED"
-        ? "mp_account"
-        : error.code === "USER_DEBT_OVERDUE"
-          ? "no_overdue_debt"
-          : error.code === "CASH_DEBT_LIMIT_EXCEEDED"
-            ? "cash_debt_within_limit"
-            : null;
+  const firstMissing: ChecklistRequirement | null = REQUIREMENT_BY_CODE[error.code] ?? null;
   if (firstMissing === null) return null;
   const reported = (error.details as Partial<CarrierRequirementsErrorDetails> | undefined)
     ?.missingRequirements;
@@ -92,6 +93,14 @@ export function carrierRequirementsFromError(error: unknown): ChecklistRequireme
     ? CARRIER_REQUIREMENT_ORDER.filter((requirement) => reported.includes(requirement))
     : [];
   return valid.length > 0 ? valid : [firstMissing];
+}
+
+/** MOVO-335: la disputa detrás de un 403 `CARRIER_DISPUTE_OPEN` (`details.openDisputeId`), o `null` (otro error, o un
+ * backend anterior que no la manda). */
+export function openDisputeIdFromError(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== "CARRIER_DISPUTE_OPEN") return null;
+  const id = (error.details as Partial<CarrierRequirementsErrorDetails> | undefined)?.openDisputeId;
+  return typeof id === "string" && id.length > 0 ? id : null;
 }
 
 export interface RequirementCopy {

@@ -1,6 +1,6 @@
-import type { DisputeSummary } from "@movo/shared/dist/types/dispute";
-import { disputeExplanation } from "./dispute-format";
-import { isOfferAcceptance, shouldShowEventReason } from "./shipment-format";
+import type { DisputeSummary, ResolvedDisputeSummary } from "@movo/shared/dist/types/dispute";
+import { disputeExplanation, disputeOutcomeText } from "./dispute-format";
+import { isDisputeResolution, isOfferAcceptance, shouldShowEventReason } from "./shipment-format";
 import type { ChatDeliveryStatus, ChatMessage, ChatParticipantRole } from "@movo/shared/dist/types/chat";
 import type { ReceiverTransferRequest } from "@movo/shared/dist/types/receiver-transfer";
 import { ShipmentStatus } from "@movo/shared/dist/types/shipment";
@@ -139,6 +139,10 @@ export type ChatEventCard = {
   reason?: string | null;
   /** El emisor aceptó la oferta: se dibuja como "transportista elegido" aunque el estado sea `assigned` (efectivo). */
   offerAccepted?: boolean;
+  /** Resolución de la disputa (`disputed → completed|cancelled`, DD-056): ícono propio en neutro, igual para todos. */
+  disputeResolution?: boolean;
+  /** "Disputa abierta" cuya disputa ya se resolvió: la hoja deja de prometer el aviso. */
+  disputeResolved?: boolean;
 };
 
 /** Quién mira la conversación y los nombres que necesitan los textos de las tarjetas. */
@@ -152,6 +156,11 @@ export type ChatEventViewer = {
   senderFirstName?: string | null;
   /** Disputa sin resolver del envío, para decir en su tarjeta quién la abrió y por qué. */
   dispute?: Pick<DisputeSummary, "reason" | "openedByRole"> | null;
+  /**
+   * MOVO-363: disputa resuelta de cada evento de apertura/resolución, por id de evento (`resolvedDisputeByEvent`).
+   * De ahí salen a favor de quién se resolvió y quién la abrió y por qué, sin leer el texto del motivo del evento.
+   */
+  resolvedDisputeByEvent?: ReadonlyMap<string, ResolvedDisputeSummary>;
 };
 
 /**
@@ -174,7 +183,7 @@ export function chatEventCard(event: ShipmentEvent, viewer: ChatEventViewer): Ch
     createdAt: event.createdAt,
     status: event.toStatus,
     detail,
-    reason: shouldShowEventReason(event.toStatus) ? (event.reason ?? null) : null,
+    reason: shouldShowEventReason(event.toStatus, event.fromStatus) ? (event.reason ?? null) : null,
   });
   // Solo la entrada desde `published` es una aceptación (también directo a `assigned`, en efectivo): `assigned →
   // assigned_unfunded` es un hold perdido (DD-037) y `assignment_pending → assigned` es la reserva del pago.
@@ -187,6 +196,12 @@ export function chatEventCard(event: ShipmentEvent, viewer: ChatEventViewer): Ch
         : `${sender} aceptó la oferta ${offerOf}`;
     return { ...card(text), offerAccepted: true };
   }
+  // DD-056: sin esta tarjeta, `disputed → completed` no aparecía y el chat seguía en "Disputa abierta" (feedback de
+  // TestFlight, build 19). El resultado va visto por quien mira y sin montos, como la push `dispute_resolved`.
+  if (isDisputeResolution(event.toStatus, event.fromStatus)) {
+    const outcome = disputeOutcomeText(viewer.resolvedDisputeByEvent?.get(event.id)?.outcome ?? null, viewer.role);
+    return { ...card("Disputa resuelta", false, outcome), disputeResolution: true };
+  }
   switch (event.toStatus) {
     case ShipmentStatus.IN_TRANSIT:
       return card(
@@ -195,13 +210,37 @@ export function chatEventCard(event: ShipmentEvent, viewer: ChatEventViewer): Ch
       );
     case ShipmentStatus.DELIVERED:
       return card(isReceiver ? "Confirmaste la entrega con QR" : `${receiver} confirmó la entrega con QR`);
-    case ShipmentStatus.DISPUTED:
-      return card("Disputa abierta", false, viewer.dispute && viewer.role ? disputeExplanation(viewer.dispute, viewer.role) : null);
+    case ShipmentStatus.DISPUTED: {
+      // Una apertura ya resuelta dice quién la abrió y por qué con su propia disputa; la abierta, con la del detalle.
+      const dispute = viewer.resolvedDisputeByEvent?.get(event.id) ?? viewer.dispute;
+      return card("Disputa abierta", false, dispute && viewer.role ? disputeExplanation(dispute, viewer.role) : null);
+    }
     case ShipmentStatus.CANCELLED:
       return card("Envío cancelado");
     default:
       return null;
   }
+}
+
+/**
+ * Las tarjetas de los cambios de estado, en orden. Marca como resuelta la "Disputa abierta" que tiene una resolución
+ * posterior: su hoja deja de decir que Movo "les va a avisar cuando se resuelva". Su "La abrió…" sale de su propia
+ * disputa resuelta (`viewer.resolvedDisputeByEvent`); si todavía no llegó, sin detalle antes que con el de otra
+ * disputa (`viewer.dispute` es la sin resolver, no la de esta apertura).
+ */
+export function chatEventCards(events: readonly ShipmentEvent[], viewer: ChatEventViewer): ChatEventCard[] {
+  return events.flatMap((event, index) => {
+    const card = chatEventCard(event, viewer);
+    if (!card) return [];
+    if (card.status === ShipmentStatus.DISPUTED && !card.disputeResolution) {
+      const resolved = events.slice(index + 1).some((later) => isDisputeResolution(later.toStatus, later.fromStatus));
+      if (resolved) {
+        const own = viewer.resolvedDisputeByEvent?.has(event.id);
+        return [{ ...card, disputeResolved: true, detail: own ? card.detail : null }];
+      }
+    }
+    return [card];
+  });
 }
 
 /**
@@ -403,18 +442,33 @@ export function chatReadOnlyCopy(params: {
   archived: boolean;
   status: ShipmentStatus | undefined;
   isFormerReceiver: boolean;
+  /** MOVO-363: el chat se va a archivar (el envío se entregó). `false` sin `deliveredAt`: no se promete el archivo (defensivo). */
+  willArchive?: boolean;
 }): string {
   if (params.isFormerReceiver) return "Le pasaste la recepción a otra persona. Podés leer la conversación, no escribir.";
   if (params.archived) return "Este chat está archivado. Podés leerlo, pero ya no admite mensajes.";
   if (params.status === ShipmentStatus.DISPUTED) return "El envío está en disputa. El chat queda en solo lectura.";
-  return "El envío finalizó. El chat queda en solo lectura y se archiva en 24 h.";
+  return params.willArchive
+    ? "El envío finalizó. El chat queda en solo lectura y se archiva en 24 h."
+    : "El envío finalizó. El chat queda en solo lectura.";
 }
 
 /**
  * Qué significa un cambio de estado del chat, para la hoja que se abre al tocar su tarjeta: qué pasó y qué sigue.
  * En una disputa suma quién la abrió y por qué (`card.detail`); en una cancelación, el motivo (`card.reason`).
  */
-export function chatEventExplanation(card: Pick<ChatEventCard, "status" | "detail" | "reason" | "offerAccepted">): string[] {
+export function chatEventExplanation(
+  card: Pick<ChatEventCard, "status" | "detail" | "reason" | "offerAccepted" | "disputeResolution" | "disputeResolved">,
+): string[] {
+  if (card.disputeResolution) {
+    return [
+      ...(card.detail ? [card.detail] : []),
+      // Solo se ve la de `→ completed`: con `→ cancelled` (a favor del emisor) el backend cierra el chat a las partes
+      // (`CHAT_CLOSED`, `chat-window.ts`) y la resolución queda en la línea de tiempo del detalle.
+      // Sin "se archiva en 24 h": el archivo cuenta desde la entrega; hoy la resolución siempre fija `deliveredAt`, pero es defensivo.
+      "Movo revisó lo que pasó con las partes y cerró el envío. El chat queda en solo lectura.",
+    ];
+  }
   if (card.offerAccepted && card.status === ShipmentStatus.ASSIGNED) {
     return ["El emisor eligió esta oferta. El envío se paga en efectivo al retirar el paquete, sin reserva previa."];
   }
@@ -431,7 +485,9 @@ export function chatEventExplanation(card: Pick<ChatEventCard, "status" | "detai
       return [
         ...(card.detail ? [card.detail] : []),
         // Sin afirmar qué pasó con la plata: casi siempre se abre desde `completed`, con el cobro ya acreditado (DD-054).
-        "Movo revisa lo que pasó con las partes y les va a avisar cuando se resuelva. Mientras tanto el chat queda en solo lectura.",
+        card.disputeResolved
+          ? "Movo revisó lo que pasó con las partes y la disputa ya se resolvió. El resultado está en la tarjeta “Disputa resuelta”."
+          : "Movo revisa lo que pasó con las partes y les va a avisar cuando se resuelva. Mientras tanto el chat queda en solo lectura.",
       ];
     case ShipmentStatus.CANCELLED:
       return [

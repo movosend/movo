@@ -46,13 +46,16 @@ export type {
   AdminCandidate,
   AdminSummary,
 } from "./types/user";
-export { ShipmentStatus, PaymentMethod } from "./types/shipment";
+export { ShipmentStatus, PaymentMethod, RATING_BLOCK_REASONS } from "./types/shipment";
 export type {
   SharedHistory,
   ActiveShipmentStatus,
   ActiveShipmentCounterparty,
   ActiveShipmentSummary,
   RatingRole,
+  RatingBlockReason,
+  RatingEligibility,
+  ShipmentRatingEligibility,
   PendingRatingShipment,
 } from "./types/shipment";
 export { ACCOUNT_SANCTION_REASON_MAX_LENGTH, ACCOUNT_SANCTION_NOTE_MAX_LENGTH, accountRestrictionKey } from "./types/account-sanctions";
@@ -76,6 +79,7 @@ export type {
   ReputationBreakdown,
   ReputationCategoryScore,
   RecentRatingComment,
+  ShipmentPartyRole,
   RecentRatingCommentsByRole,
   ProfileRatingRole,
   MutualConnections,
@@ -274,6 +278,7 @@ export {
   splitDisputeStake,
   minimumPartialCaptureArs,
 } from "./config/dispute-resolution";
+export { disputeResolutionEventReason } from "./config/dispute-resolution-reason";
 export type {
   DisputeResolvableStatus,
   DisputeAmountChoice,
@@ -282,6 +287,7 @@ export type {
 } from "./config/dispute-resolution";
 
 // legal (MOVO-228)
+export { MIN_RATINGS_FOR_ESTABLISHED_PROFILE } from "./config/reputation";
 export { LEGAL_DOCUMENT_VERSIONS } from "./config/legal";
 export type { LegalDocumentKind } from "./config/legal";
 
@@ -527,10 +533,19 @@ export {
   isReportPercentageMetric,
   reportExportSections,
   reportAppliesBand,
+  reportAppliesCity,
+  OPERATIONS_KPIS,
+  CANCELLATION_CAUSES,
+  OPERATIONS_UNKNOWN_CITY,
+  OPERATIONS_OTHER_CITIES,
+  OPERATIONS_CITY_ROWS,
+  OPERATIONS_CITY_MAX_LENGTH,
+  FINANCE_KPIS,
   reportRound,
   reportMedian,
   reportRate,
   isInReportRange,
+  reportRangeBounds,
   buildReportBody,
 } from "./types/admin-reports";
 export type {
@@ -597,6 +612,16 @@ export type {
   CaptureAmounts,
   CaptureLeakage,
   PricingReport,
+  OperationsKpi,
+  CancellationCause,
+  OperationsCityOption,
+  OperationsReport,
+  FinanceKpi,
+  FinanceAmount,
+  FinanceDebtSnapshot,
+  FinanceReport,
+  FinanceReportRow,
+  FinanceReportRowsResponse,
   AdminReportById,
   AdminReportQuery,
   ReportSource,
@@ -871,6 +896,7 @@ export {
   DisputeReason,
   DisputeStatus,
   USER_SELECTABLE_DISPUTE_REASONS,
+  disputeReasonsFor,
   DISPUTE_WINDOW_DAYS,
   DISPUTE_TEXT_MAX_LENGTH,
   DISPUTE_OUTCOMES,
@@ -888,6 +914,7 @@ export type {
   DisputeStatement,
   DisputeDetail,
   DisputeSummary,
+  ResolvedDisputeSummary,
   DisputePhotoUploadUrl,
   DisputeOutcome,
   DisputePaymentAction,

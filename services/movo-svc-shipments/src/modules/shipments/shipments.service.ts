@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ActiveShipmentStatus,
   ApiError,
@@ -173,7 +174,9 @@ export interface CreateShipmentServiceInput {
 /** MOVO-257: ítem de `GET /shipments/mine` -- `pendingOffersCount` es la cantidad de
  * ofertas vigentes, solo para el emisor de un envío `published` (el receptor no ve
  * ofertas); `null` en cualquier otro caso. */
-export type MineShipment = Shipment & { pendingOffersCount: number | null };
+/** MOVO-365: `closedByDispute`, `completed` por la resolución de una disputa sin haberse entregado (la lista dice
+ * "Cerrado por disputa" en vez de "Completado"). */
+export type MineShipment = Shipment & { pendingOffersCount: number | null; closedByDispute: boolean };
 
 export interface ListMineResult {
   items: MineShipment[];
@@ -1022,7 +1025,8 @@ async function dispatchPickupNoShowPushes(
 async function dispatchPickupDisputePushes(
   notificationsClient: NotificationsClient,
   logger: SweepLogger,
-  shipment: Shipment
+  shipment: Shipment,
+  disputeId: string
 ): Promise<void> {
   const targets: Array<{
     userId: string | null;
@@ -1042,7 +1046,8 @@ async function dispatchPickupDisputePushes(
           title,
           body,
           category: notificationTriggerCategory(trigger),
-          data: { shipmentId: shipment.id, type: "shipment" },
+          // MOVO-335: mismo `type` que la apertura por una parte, con el id para abrir el expediente.
+          data: { type: "dispute_opened", disputeId, shipmentId: shipment.id },
         });
       } catch (err) {
         logger?.warn(
@@ -1198,7 +1203,8 @@ async function dispatchTransitAnomalyWarningPush(
 async function dispatchTransitAnomalyDisputePushes(
   notificationsClient: NotificationsClient,
   logger: SweepLogger,
-  shipment: Shipment
+  shipment: Shipment,
+  disputeId: string
 ): Promise<void> {
   const targets: Array<{
     userId: string | null;
@@ -1221,7 +1227,8 @@ async function dispatchTransitAnomalyDisputePushes(
           title,
           body,
           category: notificationTriggerCategory(trigger),
-          data: { shipmentId: shipment.id, type: "shipment" },
+          // MOVO-335: mismo `type` que la apertura por una parte, con el id para abrir el expediente.
+          data: { type: "dispute_opened", disputeId, shipmentId: shipment.id },
         });
       } catch (err) {
         logger?.warn(
@@ -1428,8 +1435,8 @@ export function createShipmentsService(
         "Los datos del envío cambiaron después de cotizar. Volvé a cotizar el envío."
       );
     }
-    const { suggestedPriceArs, calculationMethod, highDemand, breakdown } = result.quote;
-    return { suggestedPriceArs, calculationMethod, highDemand, ...(breakdown ? { breakdown } : {}) };
+    const { suggestedPriceArs, calculationMethod, highDemand, breakdown, demandContext } = result.quote;
+    return { suggestedPriceArs, calculationMethod, highDemand, ...(breakdown ? { breakdown } : {}), ...(demandContext ? { demandContext } : {}) };
   }
 
   return {
@@ -1461,6 +1468,7 @@ export function createShipmentsService(
         highDemand: quote.highDemand,
         calculationMethod: quote.calculationMethod,
         ...(quote.breakdown ? { breakdown: quote.breakdown } : {}),
+        ...(quote.demandContext ? { demandContext: quote.demandContext } : {}),
         fingerprint: quoteFingerprint(input),
       });
       return {
@@ -1594,6 +1602,8 @@ export function createShipmentsService(
           quote.breakdown?.distanceKm ??
           roadDistanceEstimateKm(input.pickupLat, input.pickupLng, input.deliveryLat, input.deliveryLng),
         quoteBreakdown: quote.breakdown ?? null,
+        demandPublishedShipments: quote.demandContext?.publishedShipments ?? null,
+        demandAvailableCarriers: quote.demandContext?.availableCarriers ?? null,
         receiverConfirmationDeadline,
         paymentMethod,
       });
@@ -2279,10 +2289,14 @@ export function createShipmentsService(
           ? await offerRepository.countPendingOffersByShipmentIds(countableIds)
           : new Map<string, number>();
       const countable = new Set(countableIds);
+      const completedIds = items.filter((s) => s.status === ShipmentStatus.COMPLETED).map((s) => s.id);
+      const closedByDispute =
+        completedIds.length > 0 ? await repository.findClosedByDisputeIds(completedIds) : new Set<string>();
       return {
         items: items.map((s) => ({
           ...s,
           pendingOffersCount: countable.has(s.id) ? counts.get(s.id) ?? 0 : null,
+          closedByDispute: closedByDispute.has(s.id),
         })),
         page,
         limit,
@@ -2385,7 +2399,7 @@ export function createShipmentsService(
       callerId: string,
       reason?: string,
       expectedPenaltyArs?: number,
-      options: { onlyFrom?: readonly ShipmentStatus[]; admin?: AdminStatusActor } = {}
+      options: { onlyFrom?: readonly ShipmentStatus[]; admin?: AdminStatusActor; sanctionWithdrawal?: boolean } = {}
     ): Promise<Shipment> {
       const shipment = await repository.findById(shipmentId);
       if (!shipment) {
@@ -2479,6 +2493,7 @@ export function createShipmentsService(
         expectedFrom: previousStatus,
         ...(penaltyArs > 0 ? { cancellationPenaltyArs: penaltyArs } : {}),
         ...(options.admin ? { adminActor: { kind: options.admin.kind, name: options.admin.adminName } } : {}),
+        ...(options.sanctionWithdrawal ? { sanctionWithdrawal: true } : {}),
       });
 
       // MOVO-210 (AC12): mientras la asignación espera el pago puede haber un hold ya creado (el
@@ -2971,10 +2986,12 @@ export function createShipmentsService(
             // `expectedFrom`: un retiro concurrente gana y este envío se saltea.
             const pickupDisputeReason =
               "El transportista llegó al punto de retiro y no se registró el handshake dentro del plazo";
+            const pickupDisputeId = randomUUID();
             await repository.updateStatus(shipment.id, ShipmentStatus.DISPUTED, null, pickupDisputeReason, {
               expectedFrom: ShipmentStatus.ASSIGNED,
               // MOVO-334: disputa de sistema; no bloquea al transportista (`hasOpenDisputeAsCarrier`).
               dispute: {
+                id: pickupDisputeId,
                 openedBy: null,
                 openedByRole: null,
                 reason: DisputeReason.PICKUP_NO_SHOW,
@@ -2988,7 +3005,7 @@ export function createShipmentsService(
             );
             if (notificationsClient) {
               // `await`: el envío ya no está `assigned`, ningún barrido reenvía estas pushes.
-              await dispatchPickupDisputePushes(notificationsClient, logger, shipment);
+              await dispatchPickupDisputePushes(notificationsClient, logger, shipment, pickupDisputeId);
             }
             continue;
           }
@@ -3188,10 +3205,12 @@ export function createShipmentsService(
         }
         try {
           const transitDisputeReason = "La entrega no se confirmó dentro del plazo posterior a la demora detectada";
+          const transitDisputeId = randomUUID();
           await repository.updateStatus(shipment.id, ShipmentStatus.DISPUTED, null, transitDisputeReason, {
             expectedFrom: ShipmentStatus.IN_TRANSIT,
             // MOVO-334: disputa de sistema con la entidad nueva.
             dispute: {
+              id: transitDisputeId,
               openedBy: null,
               openedByRole: null,
               reason: DisputeReason.TRANSIT_ANOMALY,
@@ -3207,7 +3226,7 @@ export function createShipmentsService(
             // `await` (no fire-and-forget): el envío ya no está `in_transit`, así que ningún barrido
             // reenvía estas pushes si el proceso se reinicia justo después de la transición. Nunca
             // lanza: cada push tiene su propio try/catch.
-            await dispatchTransitAnomalyDisputePushes(notificationsClient, logger, shipment);
+            await dispatchTransitAnomalyDisputePushes(notificationsClient, logger, shipment, transitDisputeId);
           }
         } catch (err) {
           if (err instanceof ShipmentConcurrentModificationError) {

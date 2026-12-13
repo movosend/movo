@@ -92,6 +92,15 @@ describe("ShipmentRow", () => {
     expect(queryByText("Bv. San Juan 500, Córdoba")).toBeNull();
   });
 
+  it("MOVO-365: un completed cerrado por disputa dice 'Cerrado por disputa', no 'Completado'", async () => {
+    const { getByText, queryByText } = await render(
+      <ShipmentRow shipment={shipment({ status: ShipmentStatus.COMPLETED, closedByDispute: true })} isFirst />,
+    );
+
+    expect(getByText("Cerrado por disputa")).toBeTruthy();
+    expect(queryByText("Completado")).toBeNull();
+  });
+
   it("muestra 'Envío de [Nombre]' y 'Requiere tu confirmación' cuando el usuario es el receptor", async () => {
     mockCurrentUser.mockReturnValue({ userId: "user-2" });
     const { getByText } = await render(

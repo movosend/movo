@@ -1,0 +1,92 @@
+@startuml clases-envios-1
+' Dominio de envíos (movo-svc-shipments). Atributos del esquema Prisma; operaciones de los servicios del módulo.
+hide circle
+skinparam linetype ortho
+
+skinparam nodesep 24
+skinparam ranksep 30
+
+class Shipment <<movo>> {
+  id : UUID
+  senderId : UUID
+  receiverId : UUID
+  carrierId : UUID
+  packageType : PackageType
+  weightKg : Decimal
+  pickupAddress : String
+  deliveryAddress : String
+  pickupDate : Date
+  suggestedPriceArs : Decimal
+  agreedPriceArs : Decimal
+  status : ShipmentStatus
+  deliveredAt : DateTime
+  --
+  createShipment()
+  acceptShipment()
+  rejectShipment()
+  redesignateReceiver()
+  cancelShipment()
+  withdrawCarrierFromShipment()
+}
+class ShipmentEvent {
+  fromStatus : ShipmentStatus
+  toStatus : ShipmentStatus
+  actorId : UUID
+  reason : String
+  createdAt : DateTime
+}
+class ShipmentPhoto {
+  stage : PhotoStage
+  s3Key : String
+}
+class Offer <<movo>> {
+  carrierId : UUID
+  priceOffered : Decimal
+  offeredDate : Date
+  status : OfferStatus
+  expiresAt : DateTime
+  --
+  createOfferForShipment()
+  acceptOffer()
+  rejectOffer()
+  withdrawOffer()
+  updateOffer()
+}
+class Trip <<movo>> {
+  carrierId : UUID
+  originAddress : String
+  destinationAddress : String
+  departureAt : DateTime
+  vehicleType : String
+  status : TripStatus
+  recurrenceWeekdays : Int[]
+  --
+  createTrip()
+  startTrip()
+  cancelTrip()
+  getTripMatches()
+}
+class CarrierPosition {
+  lat : Decimal
+  lng : Decimal
+  capturedAt : DateTime
+}
+class HandshakeEvent {
+  stage : HandshakeStage
+  actorId : UUID
+  counterpartyId : UUID
+  nonceHash : String
+  distanceM : Decimal
+  createdAt : DateTime
+  --
+  generateHandshake()
+  confirmHandshake()
+}
+
+Shipment "1" *-- "1..*" ShipmentEvent : línea de tiempo
+Shipment "1" *-- "0..*" ShipmentPhoto : evidencia
+Shipment "1" o-- "0..*" Offer : recibe
+Offer "0..*" --> "0..1" Trip : asociada a
+Shipment "1" *-- "0..*" HandshakeEvent : custodia
+Trip "1" o-- "0..*" CarrierPosition : traza
+@enduml

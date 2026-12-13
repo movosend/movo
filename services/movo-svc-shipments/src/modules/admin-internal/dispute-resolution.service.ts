@@ -15,6 +15,7 @@ import {
   DisputeResolvableStatus,
   DisputeStatus,
   disputeFinalShipmentStatus,
+  disputeResolutionEventReason,
   disputePaymentAction,
   disputeRatingWinners,
   InternalResolveDisputeRequest,
@@ -505,7 +506,7 @@ export function createDisputeResolutionService(
     };
   }
 
-  /** Push a las tres partes (AC11): sin montos; el razonamiento viaja en `data`. Nunca lanza. */
+  /** Push a las tres partes (AC11): sin montos ni razonamiento (MOVO-364: la app no lo muestra). Nunca lanza. */
   async function notifyParties(
     dispute: DisputeRecord,
     shipment: Shipment,
@@ -548,7 +549,6 @@ export function createDisputeResolutionService(
               shipmentId: shipment.id,
               outcome: resolution.outcome,
               result,
-              reasoning: resolution.reasoning,
               ratingPending: isWinner,
             },
           });
@@ -781,18 +781,13 @@ export function createDisputeResolutionService(
           disputeFinalShipmentStatus(plan.outcome) === "cancelled"
             ? ShipmentStatus.CANCELLED
             : ShipmentStatus.COMPLETED;
-        const outcomeLabel =
-          plan.outcome === "sender"
-            ? "a favor del emisor"
-            : plan.outcome === "carrier"
-              ? "a favor del transportista"
-              : "con un resultado parcial";
         try {
           await shipmentRepository.updateStatus(
             shipment.id,
             finalStatus,
             input.adminId,
-            `Disputa resuelta ${outcomeLabel}`,
+            // Solo texto para mostrar: el resultado lo expone `resolvedDisputes` del detalle (MOVO-363), no se lee de acá.
+            disputeResolutionEventReason(plan.outcome),
             {
               expectedFrom: ShipmentStatus.DISPUTED,
               resolveDispute: { id: disputeId },

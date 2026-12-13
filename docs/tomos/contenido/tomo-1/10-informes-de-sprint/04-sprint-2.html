@@ -1,0 +1,259 @@
+<h2>Sprint 2</h2>
+<table class="clave-valor compacta"><tbody>
+<tr><th>Período</th><td>27/07/2026 al 09/08/2026</td></tr>
+<tr><th>Ciclo en Linear</th><td>Cycle 3</td></tr>
+<tr><th>Autor del informe</th><td>Bordino Blanche, Juan Cruz</td></tr>
+<tr><th>Foco del sprint</th><td>Módulo de Identidad y Confianza de punta a punta: registro con OTP, KYC con Didit.me, autenticación y perfil.</td></tr>
+</tbody></table>
+<h3>Objetivo del Sprint</h3><p>El equipo se propone cerrar el módulo de Identidad y Confianza (EP-01) de punta a punta: un usuario nuevo puede completar el registro con verificación de teléfono por OTP, pasar por la verificación de identidad KYC delegada en Didit.me, iniciar sesión con emisión y revocación de tokens, y consultar/editar su perfil — todo contra la infraestructura real (PostgreSQL, Redis, API Gateway) y no contra mocks.</p><h3>Sprint Backlog y capacidad del equipo asumida</h3><p>El Cycle 3 de Linear incluyó 33 issues (historias de usuario, tareas técnicas, un spike y dos mejoras encontradas durante la revisión de código), todos con estado Done al cierre del sprint.</p><table>
+<colgroup>
+<col style="width: 33%"/>
+<col style="width: 16%"/>
+<col style="width: 50%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Tipo</strong></th>
+<th><strong>Cantidad</strong></th>
+<th><strong>Story Points</strong></th>
+</tr>
+<tr>
+<th>US</th>
+<th>13</th>
+<th>51</th>
+</tr>
+<tr>
+<th>Tarea</th>
+<th>15</th>
+<th>29</th>
+</tr>
+<tr>
+<th>Spike</th>
+<th>1</th>
+<th>5</th>
+</tr>
+<tr>
+<th>Improvement</th>
+<th>2</th>
+<th>5</th>
+</tr>
+<tr>
+<th><strong>Total</strong></th>
+<th><strong>31</strong></th>
+<th><strong>90 SP visibles (Linear reporta 95 SP de scope total del ciclo)</strong></th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h4>Capacidad del equipo asumida</h4><p>El Plan de Proyecto define la capacidad del equipo en horas (5 personas × 5 hs/semana = 25 hs/semana, sección 2.2 del Backlog Inicial), pero el seguimiento de ejecución se hace en Story Points vía Planning Poker (sección 3.3 del Plan de Proyecto). No hay una conversión documentada entre horas y SP, por lo que, en sentido estricto, no existe una capacidad de SP declarada de antemano contra la cual medir el compromiso de este sprint.</p><p>A falta de esa cifra, la única referencia disponible es la propia recomendación del Plan de Proyecto para el riesgo R01 ("recalibrar la capacidad por sprint usando la velocity real de los primeros dos sprints"): la velocity de Cycle 2 fue de 22 SP completados. El sprint arrancó con 50 SP de scope planificado y cerró con 90 SP — casi 8 veces la única referencia histórica disponible.</p><h4>Sprint Backlog estimado (Cycle 3)</h4><table class="compacta"><thead><tr><th>ID</th><th>Historia o tarea</th><th>SP</th><th>Estado al cierre</th></tr></thead><tbody><tr><td>MOVO-63</td><td>Como usuario registrado, quiero iniciar sesión en la aplicación con mis credenciales,…</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-76</td><td>[movo-mobile] Pantalla de login, secure storage de tokens, refresh automático y guard de…</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-77</td><td>[svc-users] Endpoints GET /users/me y GET /users/:id con proyecciones separadas privada y…</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-73</td><td>[movo-mobile] Pantallas de registro, verificación de OTP y flujo de KYC embebido</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-71</td><td>[svc-users] Verificación de teléfono por OTP con almacenamiento en Redis y adapter de SMS</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-84</td><td>Schema y migraciones de PostgreSQL para movo-svc-users (users, user_roles)</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-72</td><td>[svc-users] Integración con Didit.me: creación de sesión KYC, webhook de resultado y…</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-74</td><td>[svc-users] Endpoint de login: validación de credenciales y emisión de access + refresh…</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-75</td><td>[svc-users] Endpoints de refresh token con rotación y de logout con revocación en Redis</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-87</td><td>user-repository: capa de acceso a datos de usuarios (PostgreSQL)</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-95</td><td>[svc-users] register() emite tokens de sesión — AC10/AC3 de MOVO-70 desactualizados (PR…</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-94</td><td>[svc-users] Revisar autenticación de POST /kyc/session y GET /kyc/status (hoy públicas,…</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-58</td><td>Armar .MD del DER</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-91</td><td>Alinear enums de users.users (rol/KYC) con @movo/shared</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-70</td><td>[svc-users] Endpoint de registro de usuario: validaciones, hash de contraseña y…</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-48</td><td>Didit.me — spike de validación de flujo KYC en sandbox</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-93</td><td>Adoptar Prisma como ORM en movo-svc-users</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-68</td><td>Como equipo de desarrollo, quiero el middleware de autenticación, autorización por rol y…</td><td>5</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-45</td><td>Diseño y Entrega del Póster</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-40</td><td>Diseño y Entrega de Paper</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-92</td><td>Chore actualización de la Entidad User</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-66</td><td>Como equipo de desarrollo, quiero el schema, las migraciones y la capa de persistencia de…</td><td>8</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-59</td><td>Configurar pipeline de CI/CD para movo-admin y movo-mobile</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-89</td><td>GET /health en movo-svc-users: estado de PostgreSQL y Redis</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-85</td><td>Plugin de conexión PostgreSQL en movo-svc-users (fastify.db)</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-88</td><td>session-repository: refresh tokens en Redis (soporte para ADR-004)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-67</td><td>Como equipo de desarrollo, quiero una librería compartida de JWT, tipos de dominio y…</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-86</td><td>Plugin de conexión Redis en movo-svc-users (fastify.redis)</td><td>2</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-90</td><td>Creación de skill en Claude para facilitar la review de US</td><td>1</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-69</td><td>Como equipo de desarrollo, quiero el setup de testing automatizado y los quality gates en…</td><td>3</td><td>Ver resultado del sprint</td></tr><tr><td>MOVO-53</td><td>Completar Verificación de Status de Repositorios y Flujos de CI/CD</td><td>2</td><td>Ver resultado del sprint</td></tr></tbody></table><p><em>Nota: MOVO-91 (alineación de enums con @movo/shared) no tiene Story Points asignados a nivel de issue en Linear, pese a estar dentro del ciclo y contribuir al total de 95 SP que reporta Linear a nivel de scope del ciclo.</em></p><h3>Resultado de la Sprint Review</h3><p>En base a lo completado, el sprint deja en condiciones de demostrarse el flujo de onboarding completo:</p><ul>
+<li>
+Registro de un usuario nuevo (nombre, DNI, dirección, teléfono) con verificación de teléfono por OTP (SMS real vía Twilio, con fallback a Telegram en desarrollo).
+</li>
+<li>
+Verificación de identidad (KYC) contra el sandbox real de Didit.me, incluyendo el caso de revisión manual (estado In Review de Didit.me, mapeado a manual_review en el dominio de Movo).
+</li>
+<li>
+Inicio de sesión con emisión de access token + refresh token, y su revocación al hacer logout.
+</li>
+<li>
+Todo el tráfico pasando por el API Gateway, con autenticación, autorización por rol y rate limiting centralizados (MOVO-68).
+</li>
+<li>
+Consulta del perfil propio y de terceros con proyecciones separadas (vista privada vs. pública).
+</li>
+</ul><h3>Métricas y análisis de tendencia</h3><table>
+<colgroup>
+<col style="width: 27%"/>
+<col style="width: 35%"/>
+<col style="width: 36%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Métrica</strong></th>
+<th><strong>Sprint 1</strong></th>
+<th><strong>Sprint 2 (Cycle 3)</strong></th>
+</tr>
+<tr>
+<th>Velocity (SP completados)</th>
+<th>22 SP</th>
+<th>90 SP</th>
+</tr>
+<tr>
+<th>Scope al inicio del sprint</th>
+<th>18 SP</th>
+<th>50 SP</th>
+</tr>
+<tr>
+<th>Scope al cierre del sprint</th>
+<th>20 SP (+43% vs. inicio)</th>
+<th>90 SP (+80% vs. inicio)</th>
+</tr>
+<tr>
+<th>Sprint Goal Achievement</th>
+<th>100% del scope final (9/9 items, segun informe de Sprint 1)</th>
+<th>100% del scope final (90/90) · 180% si se mide contra el plan original de 50 SP</th>
+</tr>
+<tr>
+<th>Lead Time</th>
+<th>≈12,8 h (aprox.) — el Informe de Sprint 1 aclara que se aproximó con el mismo dato que Cycle Time, porque no se registró la fecha de merge a develop como evento separado</th>
+<th>Sin dato distinto del Cycle Time. El action item de Sprint 1 de registrar la fecha de merge a develop no se resolvió este sprint.</th>
+</tr>
+<tr>
+<th>Cycle Time (mediana / promedio)</th>
+<th>≈12,8 h promedio (rango 40 min–30,8 h); 7 de 9 ítems (78%) con paso explícito por In Progress</th>
+<th>1.2 días / 3.0 días (excluye 2 tareas académicas con timestamps atípicos, ver nota); 28 de 31 ítems (90%) con paso explícito por In Progress</th>
+</tr>
+<tr>
+<th>Defect Rate (issues con label "Bug")</th>
+<th>0</th>
+<th>0 — ver nota crítica abajo</th>
+</tr>
+<tr>
+<th>Suite de tests automatizados (repo, rama develop)</th>
+<th>Sin dato</th>
+<th>249 casos (it blocks) en 37 archivos</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h4>Análisis</h4><p><strong>La comparación de velocity entre Sprint 1 y Sprint 2 no es muy significativa todavía.</strong> El Informe de Sprint 1 registra 18 SP completados sobre infraestructura y modelado de datos (cuentas de AWS, Terraform, DERs), mientras que Sprint 2 fue el primer sprint de feature delivery real (todo el módulo de identidad). Son naturalezas de trabajo distintas, así que el salto a 95 SP dice más sobre el tipo de trabajo que sobre una mejora real de productividad del equipo. El Plan de Proyecto ya anticipa esto: recién "a partir del Sprint 3 se definen criterios de alerta", que necesitan una velocity de referencia que este proyecto todavía no tiene (solo hay una muestra previa comparable).</p><p><strong>El scope creep es la señal más fuerte de este sprint y merece atención en la próxima Planning.</strong> El sprint arrancó con 50 SP planificados y cerró con 90 SP por suma de issue — un crecimiento de entre el 80% y el 86% durante las dos semanas, muy por encima del crecimiento de Sprint 1 (+43% según la referencia cruda de Linear; Sprint 1 no tuvo scope creep según su propio informe, que registra 18 SP comprometidos y 22 SP cerrados). Haber completado el 100% del scope final es un buen resultado de ejecución, pero conviene no leerlo como "se cumplió el plan": cerca de la mitad de lo que se hizo (45 de 90 SP) se agregó después de la Planning. Los tickets MOVO-91, MOVO-92, MOVO-93, MOVO-94 y MOVO-95 son ejemplos concretos de trabajo real y necesario que surgió sobre la marcha (alineación de enums, adopción de Prisma, cierre de un gap de seguridad) — el problema no es que haya aparecido, sino que no hay un registro de cuándo ni por qué se decidió meterlo al sprint en curso en vez de dejarlo para el siguiente.</p><p><strong>El Defect Rate definido en el Plan de Proyecto da 0, pero eso no significa que no hubo bugs.</strong> Durante el sprint se encontraron y corrigieron al menos tres defectos reales contra sistemas externos reales (no mocks): un bug de namespace de rate-limiting en el gateway que compartía contador entre /kyc/session y /auth/login (hallado en MOVO-72), un problema de autenticación de Twilio que obligó a migrar de Account SID/Auth Token a API Key/Secret, y un problema de formato de número argentino (+549 vs. +54) que Twilio no reconocía como el mismo destinatario (ambos en MOVO-71). Ninguno de los tres se registró como issue con label Bug — se corrigieron inline dentro del ticket donde se encontraron. La métrica, tal como está definida, no los captura. Ver acción propuesta en la retrospectiva.</p><p><strong>El Cycle Time es bueno, con una salvedad metodológica.</strong> La mediana de 1.2 días entre que un issue entra en "In Progress" y llega a "Done" está muy por debajo del umbral de alerta de 7 días que define el Plan de Proyecto. Se excluyeron del cálculo dos tareas académicas (MOVO-45, póster y MOVO-40, paper) cuyos timestamps de "In Progress" en Linear quedaron abiertos varias semanas por motivos ajenos al desarrollo — si se las incluye, el promedio sube a 3.7 días; igual sigue por debajo del umbral, pero conviene no mezclar tareas de cátedra con tareas de desarrollo en el mismo cálculo de Cycle Time hacia adelante.</p><h3>Retrospectiva</h3><h4>Estado de los action items del sprint anterior</h4><p>El Informe de Sprint 1 dejó tres action items. Estado de cada uno al cierre de este sprint, verificado contra Linear:</p><ul>
+<li>
+Actualizar el flujo de Linear para que toda tarea pase explícitamente por "In Progress" antes de "Done" (responsable: Ariza, Alena). Parcialmente resuelto. 28 de los 31 issues del ciclo (90%) registraron ese paso, frente a 7 de 9 (78%) en Sprint 1. Todavía hay excepciones: MOVO-63, MOVO-90 y MOVO-95 se cerraron directo a Done.
+</li>
+<li>
+Registrar la fecha de merge a develop como dato distinguible del cierre en Linear, para calcular el Lead Time real (responsable: Bordino Blanche, Juan Cruz). No resuelto. La fila de Lead Time agregada en la tabla de métricas de este sprint (1.4) sigue sin un dato distinto del de Cycle Time: no se incorporó una integración Linear–GitHub que distinga la fecha de merge de la fecha de cierre del issue. Se recomienda retomarlo explícitamente para Sprint 3.
+</li>
+<li>
+Eliminar las credenciales en texto plano detectadas en MOVO-43 y migrarlas a un gestor de secretos (responsable: Vergara, Tomás). Sin confirmar. Los comentarios de MOVO-43 revisados para este informe muestran un análisis detallado de la infraestructura (Secrets Manager, IAM, reverse proxy) pero no una confirmación explícita de que las credenciales en texto plano se hayan rotado o migrado. Se recomienda que Tomás Vergara confirme el cierre de este punto antes de la próxima entrega a la cátedra.
+</li>
+</ul><h4>Insights</h4><p><strong>Qué funcionó bien</strong></p><ul>
+<li>
+La convención del equipo de no editar en silencio un criterio de aceptación ya aceptado — se abre un ticket nuevo que referencia y reemplaza al anterior (MOVO-91, MOVO-95). Deja trazabilidad real de por qué cambió una decisión, que es exactamente lo que la cátedra pide poder auditar.
+</li>
+<li>
+El riesgo R02 del Plan de Proyecto (comportamiento no documentado de Didit.me) se materializó parcialmente: los estados reales del webhook (Approved / Declined / In Review) no coinciden con los asumidos en el criterio de aceptación original (approved / rejected / manual_review). El equipo lo detectó y documentó en el spike (MOVO-48) y lo resolvió dentro del mismo sprint agregando manual_review al enum compartido, a la migración de base de datos y a un test dedicado de reconciliación (MOVO-72).
+</li>
+<li>
+El gap de seguridad detectado en la revisión de PR de MOVO-72 (rutas de KYC públicas sin JWT, aceptando un userId adivinable) se cerró en el mismo sprint en el que se encontró (MOVO-94/95), no quedó arrastrado ni documentado como "deuda técnica" sin plan.
+</li>
+<li>
+Los bugs de integración externa (Twilio, rate-limit del gateway) se encontraron probando contra proveedores reales en sandbox, no solo contra mocks — validando el enfoque de MOVO-48 y MOVO-71 de no confiar únicamente en la documentación oficial de terceros.
+</li>
+<li>
+Cycle Time bajo (mediana 1.2 días), bien por debajo del umbral de alerta de 7 días del Plan de Proyecto, y con mejor cobertura del paso por "In Progress" que en Sprint 1.
+</li>
+</ul><p><strong>Qué no funcionó / puntos a mejorar</strong></p><ul>
+<li>
+Scope creep de +90% durante el sprint (50 → 90 SP), sin que quede registrado en ningún lado cuándo ni por qué se sumó cada historia a mitad de ciclo. Complica comparar "lo planificado" contra "lo logrado" de forma honesta.
+</li>
+<li>
+MOVO-84 (schema y migraciones de PostgreSQL) volvió de Done a In Progress durante el ciclo. La causa quedó documentada en los comentarios del ticket: el equipo acordó reabrirlo para alinear la estructura de usuario (nombre completo vs. first name/last name) con lo definido en el DER y con lo que salió del spike de Didit.me (MOVO-48); el ajuste de columnas obsoletas resultante se separó a un ticket dedicado, MOVO-92. Fue retrabajo real pero acotado y con causa clara, no una señal de proceso roto.
+</li>
+<li>
+El Defect Rate da 0 pese a que hubo al menos tres bugs reales corregidos — la métrica no está capturando la realidad porque el equipo no usa la label "Bug" cuando el fix es inline.
+</li>
+</ul><p><strong>Qué aprendimos</strong></p><ul>
+<li>
+Conviene validar los contratos de un proveedor externo contra su documentación oficial (o mejor, contra el sandbox real) antes de fijar los criterios de aceptación — el mismatch de estados de Didit.me se podría haber evitado si el spike (MOVO-48) no se hubiera pospuesto hasta último momento.
+</li>
+<li>
+Un ticket de "seguimiento" (como MOVO-94, abierto para no dejar una decisión de seguridad perdida en un comentario) funciona bien para que ese tipo de deuda no se pierda — vale la pena mantener el patrón.
+</li>
+</ul><h4>Action items</h4><table>
+<colgroup>
+<col style="width: 59%"/>
+<col style="width: 24%"/>
+<col style="width: 16%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>Acción</strong></th>
+<th><strong>Responsable</strong></th>
+<th><strong>Fecha límite</strong></th>
+</tr>
+<tr>
+<th>Revisar por qué MOVO-84 volvió de Done a In Progress durante el ciclo y dejar la causa documentada, para detectar si hace falta ajustar el DoD de tareas de schema</th>
+<th>Pedro Yorlano</th>
+<th>Sprint 4</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h3>Product Backlog repriorizado</h3><p>Con el módulo de Identidad y Confianza (EP-01) funcionalmente completo, el candidato natural para el próximo sprint es arrancar EP-04 — Ejecución del Envío: las historias de creación de envío ya están escritas en el backlog (MOVO-79 a MOVO-83) y no dependen de nada que falte. Cycle 4 arrancó hoy con un solo issue cargado (MOVO-78, pantalla de perfil — cierre de un pendiente de EP-01), así que todavía hay lugar en el sprint para sumar el inicio de EP-04.</p><p>La tabla siguiente es una propuesta de repriorización, no una decisión tomada — la prioridad de Linear sigue siendo la fuente de verdad y el Product Owner es quien la define formalmente en la Planning.</p><table>
+<colgroup>
+<col style="width: 13%"/>
+<col style="width: 50%"/>
+<col style="width: 13%"/>
+<col style="width: 22%"/>
+</colgroup>
+<thead>
+<tr>
+<th><strong>ID</strong></th>
+<th><strong>Historia / Tarea</strong></th>
+<th><strong>Prioridad sugerida</strong></th>
+<th><strong>Nota</strong></th>
+</tr>
+<tr>
+<th>MOVO-78</th>
+<th>[movo-mobile] Pantalla de perfil propio con estado de KYC, insignias y logout</th>
+<th>Alta</th>
+<th>Ya en Cycle 4</th>
+</tr>
+<tr>
+<th>MOVO-79</th>
+<th>[svc-shipments] Schema, migraciones y máquina de estados del ciclo de vida del envío</th>
+<th>Alta</th>
+<th>Recomendado para Cycle 4</th>
+</tr>
+<tr>
+<th>MOVO-80</th>
+<th>[svc-shipments] Endpoint de creación de envío, búsqueda de receptor y consulta de detalle</th>
+<th>Alta</th>
+<th>Recomendado para Cycle 4</th>
+</tr>
+<tr>
+<th>MOVO-81</th>
+<th>[svc-shipments] Carga de fotos del paquete con presigned URLs de S3 y registro de evidencia</th>
+<th>Alta</th>
+<th>Recomendado para Cycle 4</th>
+</tr>
+<tr>
+<th>MOVO-82</th>
+<th>[svc-pricing-logistics] Contrato de precio sugerido con implementación lineal provisoria y fallback</th>
+<th>Alta</th>
+<th>Recomendado para Cycle 4</th>
+</tr>
+<tr>
+<th>MOVO-83</th>
+<th>[movo-mobile] Wizard de creación de envío con carga de fotos y precio sugerido</th>
+<th>Media</th>
+<th>Depende de MOVO-79/80/81/82</th>
+</tr>
+<tr>
+<th>MOVO-97</th>
+<th>[svc-users] Foto de perfil: subida a S3 con presigned URLs, confirmación y borrado</th>
+<th>Media</th>
+<th>Refinamiento de EP-01, no bloqueante</th>
+</tr>
+<tr>
+<th>MOVO-98</th>
+<th>[movo-mobile] Paso de foto de perfil al cerrar el onboarding y edición desde el perfil</th>
+<th>Media</th>
+<th>Refinamiento de EP-01, no bloqueante</th>
+</tr>
+<tr>
+<th>MOVO-96</th>
+<th>[svc-users] Investigar si el DNI se puede extraer del resultado de Didit y eliminar el step manual del wizard</th>
+<th>Baja</th>
+<th>Mejora, no crítico para el MVP</th>
+</tr>
+<tr>
+<th>MOVO-32</th>
+<th>Como administrador, quiero revisar y aprobar o rechazar los casos de KYC pendientes</th>
+<th>Alta</th>
+<th>Necesario en cuanto exista manual_review en producción</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table><h3>Registro de riesgos actualizado</h3><p>Actualización de los riesgos del Plan de Proyecto (sección 5.2) en base a lo observado este sprint, más dos riesgos nuevos detectados durante la ejecución.</p><table class="compacta"><thead><tr><th>ID</th><th>Riesgo</th><th>Actualización del sprint</th></tr></thead><tbody><tr><td>R01</td><td>Disponibilidad real del equipo menor a la estimada.</td><td>Sin evidencia de materialización este sprint (95 SP completados). Se recomienda seguir recalibrando con más sprints antes de bajarle la prioridad.</td></tr><tr><td>R02</td><td>Didit.me presenta demoras o comportamientos no documentados.</td><td>Materializado parcialmente y resuelto: el mapeo de estados reales del webhook difería del asumido (ver 1.5.2). Sugerido bajar a Medio dado que ya se validó contra el sandbox real y se cerró el gap; falta validar en producción.</td></tr><tr><td>R03</td><td>OR-Tools VRPTW no converge en tiempos razonables.</td><td>Sin actividad este sprint — todavía no se tocó el servicio de pricing-logistics. Sin cambios.</td></tr><tr><td>R04</td><td>Subestimación de horas/SP en historias complejas.</td><td>Materializado: el scope creció 90% durante el sprint (ver 1.4). Se completó igual, pero es la señal de alerta que este riesgo anticipaba. Mantener en Alto y agregar como mitigación registrar el motivo de cada historia sumada a mitad de sprint.</td></tr><tr><td>R05</td><td>Solapamiento con parciales/finales reduce la velocidad del equipo.</td><td>Sin evidencia de impacto este sprint.</td></tr><tr><td>R06</td><td>Conocimiento crítico concentrado en una sola persona por dominio.</td><td>La integración con Didit.me quedó concentrada en Juan Cruz Bordino Blanche (spike + integración + fix de seguridad). Vale la pena vigilar específicamente el dominio KYC.</td></tr><tr><td>R07 (nuevo)</td><td>Deuda de documentación de ADRs: hay decisiones ya implementadas en…</td><td>Detectado este sprint (ver 2.2). Mitigación propuesta: no cerrar un sprint con ADRs pendientes de publicar cuando ya están redactados.</td></tr><tr><td>R08 (nuevo)</td><td>La métrica de Defect Rate no captura bugs reales porque se corrigen inline…</td><td>Detectado este sprint (ver 1.4). Mitigación: acción listada en 1.5.3.</td></tr></tbody></table><h3>Artefactos de trazabilidad</h3><p>Los diagramas, ADR, DER y casos de prueba vigentes de las historias trabajadas en este sprint se desarrollan en el Tomo II. El relevamiento y los resultados registrados al cierre del ciclo se conservan íntegros en el anexo digital del informe.</p>

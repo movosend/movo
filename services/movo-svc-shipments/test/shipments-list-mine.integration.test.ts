@@ -151,6 +151,56 @@ describe("GET /shipments/mine (Postgres)", () => {
     });
   });
 
+  describe("MOVO-365: closedByDispute", () => {
+    /** Envío `completed` con la historia de estados dada (`[from, to]`), sin pasar por la máquina de estados. */
+    async function completedWithHistory(history: Array<[ShipmentStatus, ShipmentStatus]>): Promise<string> {
+      const shipment = await repo.create(inputFor(userA, otherA));
+      await app.db.shipment.update({
+        where: { id: shipment.id },
+        // La resolución de una disputa completa `deliveredAt` (MOVO-337): no sirve para distinguir.
+        data: { status: ShipmentStatus.COMPLETED, deliveredAt: new Date() },
+      });
+      await app.db.shipmentEvent.createMany({
+        data: history.map(([fromStatus, toStatus]) => ({ shipmentId: shipment.id, fromStatus, toStatus, reason: "test" })),
+      });
+      return shipment.id;
+    }
+
+    it("es true solo para un completed que salió de una disputa sin haberse entregado", async () => {
+      const noShow = await completedWithHistory([
+        [ShipmentStatus.ASSIGNED, ShipmentStatus.DISPUTED],
+        [ShipmentStatus.DISPUTED, ShipmentStatus.COMPLETED],
+      ]);
+      const inTransit = await completedWithHistory([
+        [ShipmentStatus.IN_TRANSIT, ShipmentStatus.DISPUTED],
+        [ShipmentStatus.DISPUTED, ShipmentStatus.COMPLETED],
+      ]);
+      const delivered = await completedWithHistory([
+        [ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELIVERED],
+        [ShipmentStatus.DELIVERED, ShipmentStatus.COMPLETED],
+      ]);
+      // Entregado, disputado después de la entrega y resuelto a favor del transportista: sigue siendo "Completado".
+      const disputedAfterDelivery = await completedWithHistory([
+        [ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELIVERED],
+        [ShipmentStatus.DELIVERED, ShipmentStatus.COMPLETED],
+        [ShipmentStatus.COMPLETED, ShipmentStatus.DISPUTED],
+        [ShipmentStatus.DISPUTED, ShipmentStatus.COMPLETED],
+      ]);
+      const published = await repo.create(inputFor(userA, otherA));
+
+      const response = await app.inject({ method: "GET", url: "/shipments/mine", headers: { "x-user-id": userA } });
+      expect(response.statusCode).toBe(200);
+      const byId = new Map<string, boolean>(
+        response.json().items.map((item: { id: string; closedByDispute: boolean }) => [item.id, item.closedByDispute])
+      );
+      expect(byId.get(noShow)).toBe(true);
+      expect(byId.get(inTransit)).toBe(true);
+      expect(byId.get(delivered)).toBe(false);
+      expect(byId.get(disputedAfterDelivery)).toBe(false);
+      expect(byId.get(published.id)).toBe(false);
+    });
+  });
+
   it("responde 401 sin x-user-id", async () => {
     const response = await app.inject({ method: "GET", url: "/shipments/mine" });
     expect(response.statusCode).toBe(401);
