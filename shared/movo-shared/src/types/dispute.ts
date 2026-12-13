@@ -1,3 +1,5 @@
+import { ShipmentStatus } from "./shipment";
+
 /**
  * MOVO-334: motivo de una disputa. Los cuatro primeros los elige una de las partes desde la
  * app; `transit_anomaly` (MOVO-278, DD-045) y `pickup_no_show` (MOVO-270, DD-052) los pone
@@ -19,6 +21,25 @@ export const USER_SELECTABLE_DISPUTE_REASONS: readonly DisputeReason[] = [
   DisputeReason.WRONG_DELIVERY,
   DisputeReason.OTHER,
 ];
+
+/**
+ * Motivos que una parte puede elegir según el estado del envío al abrir la disputa. En camino el paquete ya se
+ * retiró pero no se entregó: "llegó dañado" y "entrega equivocada" todavía no pueden haber pasado. Entregado o
+ * completado, los cuatro. Cualquier otro estado no admite que una parte abra una disputa (lista vacía).
+ */
+export function disputeReasonsFor(
+  status: ShipmentStatus,
+): readonly DisputeReason[] {
+  if (status === ShipmentStatus.IN_TRANSIT)
+    return [DisputeReason.NOT_DELIVERED, DisputeReason.OTHER];
+  if (
+    status === ShipmentStatus.DELIVERED ||
+    status === ShipmentStatus.COMPLETED
+  ) {
+    return USER_SELECTABLE_DISPUTE_REASONS;
+  }
+  return [];
+}
 
 /**
  * Estado de una disputa.
