@@ -348,6 +348,8 @@ export type ApiErrorCode =
   // MOVO-334 (DD-054): disputas abiertas por las partes.
   // El envío no está en un estado que se pueda disputar desde la app (422).
   | "DISPUTE_NOT_ALLOWED"
+  // El motivo no corresponde al estado del envío: en camino, "dañado" o "entrega equivocada" (422, `disputeReasonsFor`).
+  | "DISPUTE_REASON_NOT_ALLOWED"
   // `delivered`/`completed` con más de `DISPUTE_WINDOW_DAYS` desde el handshake de entrega (422).
   | "DISPUTE_WINDOW_EXPIRED"
   // Ya hay una disputa abierta sobre el envío (409, `details.disputeId`).

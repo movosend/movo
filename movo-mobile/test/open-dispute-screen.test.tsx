@@ -126,6 +126,16 @@ describe("OpenDisputeScreen (MOVO-335)", () => {
     expect(getByTestId("open-dispute-continue").props.accessibilityState?.disabled).toBeFalsy();
   });
 
+  it("en camino: solo No llegó a destino y Otro motivo", async () => {
+    mockShipment = shipment({ status: ShipmentStatus.IN_TRANSIT, deliveredAt: null });
+    const { getByText, queryByText } = await renderScreen();
+
+    expect(getByText("No llegó a destino")).toBeTruthy();
+    expect(getByText("Otro motivo")).toBeTruthy();
+    expect(queryByText("Llegó dañado")).toBeNull();
+    expect(queryByText("Entrega equivocada")).toBeNull();
+  });
+
   it("sin fotos: abre la disputa con el texto recortado y muestra la confirmación", async () => {
     const { getByTestId, getByText } = await renderScreen();
 

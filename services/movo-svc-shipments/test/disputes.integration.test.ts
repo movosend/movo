@@ -119,8 +119,8 @@ describe("disputas (Postgres, MOVO-334)", () => {
       url: `/shipments/${shipmentId}/disputes`,
       headers: { "x-user-id": userId },
       payload: {
-        reason: DisputeReason.DAMAGED,
-        description: "El paquete llegó roto",
+        reason: DisputeReason.NOT_DELIVERED,
+        description: "El paquete no llega",
         ...payload,
       },
     });
@@ -235,8 +235,8 @@ describe("disputas (Postgres, MOVO-334)", () => {
           shipmentId: parties.shipmentId,
           openedBy: callerId,
           openedByRole: role,
-          reason: DisputeReason.DAMAGED,
-          description: "El paquete llegó roto",
+          reason: DisputeReason.NOT_DELIVERED,
+          description: "El paquete no llega",
           status: "open",
           photos: [],
           statements: [],
@@ -402,6 +402,41 @@ describe("disputas (Postgres, MOVO-334)", () => {
       ).toBe(400);
       expect(await app.db.dispute.count()).toBe(0);
     });
+  });
+
+  describe("motivos según el estado", () => {
+    it.each([DisputeReason.DAMAGED, DisputeReason.WRONG_DELIVERY])(
+      "en camino, %s es 422 DISPUTE_REASON_NOT_ALLOWED y el envío no cambia",
+      async (reason) => {
+        const { shipmentId, receiverId } = await shipmentIn(ShipmentStatus.IN_TRANSIT);
+
+        const response = await openDispute(shipmentId, receiverId, { reason });
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json().error.code).toBe("DISPUTE_REASON_NOT_ALLOWED");
+        expect((await shipmentRepo.findById(shipmentId))?.status).toBe(ShipmentStatus.IN_TRANSIT);
+        expect(await app.db.dispute.count()).toBe(0);
+      },
+    );
+
+    it("en camino, otro motivo se abre", async () => {
+      const { shipmentId, senderId } = await shipmentIn(ShipmentStatus.IN_TRANSIT);
+
+      expect((await openDispute(shipmentId, senderId, { reason: DisputeReason.OTHER })).statusCode).toBe(201);
+    });
+
+    it.each([
+      [ShipmentStatus.DELIVERED, DisputeReason.DAMAGED],
+      [ShipmentStatus.COMPLETED, DisputeReason.DAMAGED],
+      [ShipmentStatus.COMPLETED, DisputeReason.WRONG_DELIVERY],
+    ])(
+      "%s admite %s",
+      async (status, reason) => {
+        const { shipmentId, senderId } = await shipmentIn(status, 1);
+
+        expect((await openDispute(shipmentId, senderId, { reason })).statusCode).toBe(201);
+      },
+    );
   });
 
   describe("evidencia (AC5)", () => {

@@ -890,6 +890,7 @@ export {
   DisputeReason,
   DisputeStatus,
   USER_SELECTABLE_DISPUTE_REASONS,
+  disputeReasonsFor,
   DISPUTE_WINDOW_DAYS,
   DISPUTE_TEXT_MAX_LENGTH,
   DISPUTE_OUTCOMES,

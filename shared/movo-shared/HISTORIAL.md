@@ -864,3 +864,7 @@ Los contratos de MOVO-345 (`AdminReportById` y los de cada pestaña), más `dist
 ### MOVO-335 — Push de disputa resuelta y `openDisputeId`
 
 MOVO-364: `disputeResolved` dice "Tocá para ver el resultado" (también en el texto por defecto), no "el razonamiento": la app no lo muestra (DD-056). `CarrierRequirementsErrorDetails.openDisputeId` (opcional) trae la disputa detrás de `no_open_dispute` para que el mobile abra el expediente. Recordatorio habitual: `npm run build` acá antes de tipar desde otro workspace.
+
+### MOVO-335 — Motivos de disputa según el estado del envío
+
+`disputeReasonsFor(status)` (`types/dispute.ts`) es la fuente única de los motivos que una parte puede elegir: en `in_transit`, "no llegó a destino" y "otro motivo" (el paquete se retiró pero no se entregó, así que "dañado" y "entrega equivocada" no pueden haber pasado); en `delivered`/`completed`, los cuatro de `USER_SELECTABLE_DISPUTE_REASONS`; en otro estado, ninguno. Código nuevo `DISPUTE_REASON_NOT_ALLOWED` (422). No filtra por rol: un transportista puede reclamar un daño primero si el emisor se lo adjudica.
