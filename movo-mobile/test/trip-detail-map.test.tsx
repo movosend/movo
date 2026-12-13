@@ -6,6 +6,7 @@ const { spy } = require("./mocks/react-native-maps-spy") as {
 import type { CarrierRoute } from "@movo/shared/dist/types/routing";
 import { TripDetailMap } from "../components/trips/trip-detail-map";
 import { TripStatus, type TripWithAcceptedPackages } from "../src/api/trips-client";
+import { ShipmentStatus } from "@movo/shared/dist/types/shipment";
 import { formatRouteDistanceKm } from "../src/lib/shipment-format";
 import { formatDurationSeconds } from "../src/lib/time-format";
 
@@ -148,6 +149,29 @@ describe("TripDetailMap: preview del recorrido (MOVO-366)", () => {
       { lat: BASE.originLat, lng: BASE.originLng },
       { lat: BASE.destinationLat, lng: BASE.destinationLng },
     );
+  });
+
+  it("con estados mezclados, el paquete sin paradas queda atenuado y el mapa avisa que no entra en el recorrido", async () => {
+    const pending = { ...PKG, shipmentId: "ship-3", status: ShipmentStatus.ASSIGNMENT_PENDING } as typeof PKG;
+    const mixed = { ...TRIP, packages: [...(TRIP.packages ?? []), pending] } as TripWithAcceptedPackages;
+    mockPlanned = { data: PLANNED, isError: false };
+    const { getByTestId } = await render(<TripDetailMap testID="m" trip={mixed} />);
+
+    expect(getByTestId("m-stop-1")).toBeTruthy();
+    expect(getByTestId("m-pending-ship-3")).toBeTruthy();
+    expect(getByTestId("m-distance").props.children).toBe(`${formatRouteDistanceKm(12500)} · ${formatDurationSeconds(2400)}`);
+    expect(getByTestId("m-pending-note").props.children).toBe("1 paquete todavía no entra en el recorrido");
+  });
+
+  it("con el orden por defecto (optimizador caído) avisa que es aproximado en vez de mostrar 0 km", async () => {
+    mockPlanned = {
+      data: { ...PLANNED, optimized: false, totalDistanceKm: 0, totalDurationMinutes: 0 },
+      isError: false,
+    };
+    const { getByTestId } = await render(<TripDetailMap testID="m" trip={TRIP} />);
+
+    expect(getByTestId("m-stop-1")).toBeTruthy();
+    expect(getByTestId("m-distance").props.children).toBe("Orden aproximado");
   });
 
   it("no pide la preview de un viaje sin paquetes ni de uno en curso", async () => {
