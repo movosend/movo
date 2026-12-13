@@ -13,6 +13,7 @@ import {
   MAX_REPORT_PHOTOS_PER_SUBMISSION,
   ShipmentStatus,
   USER_SELECTABLE_DISPUTE_REASONS,
+  disputeReasonsFor,
   notificationTriggerCategory,
   renderNotificationTrigger,
 } from "@movo/shared";
@@ -458,6 +459,14 @@ export function createDisputesService(
         throw await alreadyOpen(shipment.id);
       }
       assertDisputeOpenable(shipment, now());
+      // En camino no se puede reclamar un daño ni una entrega equivocada: el paquete todavía no se entregó.
+      if (!disputeReasonsFor(shipment.status).includes(input.reason)) {
+        throw new ApiError(
+          422,
+          "DISPUTE_REASON_NOT_ALLOWED",
+          "Ese motivo no corresponde al estado del envío: todavía no se entregó.",
+        );
+      }
       // MOVO-337 (DD-056): la resolución de un admin es definitiva. Un envío `completed` que ya tuvo su disputa
       // resuelta no admite otra, aunque siga dentro de la ventana de `DISPUTE_WINDOW_DAYS`.
       if ((await disputeRepository.findLatestByShipment(shipment.id))?.status === DisputeStatus.RESOLVED) {

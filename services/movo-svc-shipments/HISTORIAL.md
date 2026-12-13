@@ -4074,3 +4074,7 @@ La regla de quién puede calificar (disputa activa o resuelta, no-retiro, ventan
 ### MOVO-335 — Datos de disputa para el mobile (incluye MOVO-364 y MOVO-365)
 
 MOVO-364: `notifyParties` (`dispute-resolution.service.ts`) deja de mandar `reasoning` en el `data` de la push: la app no lo muestra (DD-056). Las pushes de las disputas de sistema (no-retiro y entrega demorada) pasan a `{ type: "dispute_opened", disputeId, shipmentId }`, igual que la apertura por una parte; el barrido genera el id con `randomUUID` y lo pasa en `dispute.id` de `updateStatus`. `findOpenDisputeIdAsCarrier` (la más vieja, mismo criterio que `hasOpenDisputeAsCarrier`, que ahora se apoya en él) alimenta `openDisputeId` en `GET /shipments/carrier-eligibility` y en el `details` del 403 `CARRIER_DISPUTE_OPEN` (solo cuando hay disputa: los demás 403 no cambian). MOVO-365: `GET /shipments/mine` suma `closedByDispute` (`findClosedByDisputeIds`, una query por página): `completed` con un `disputed → completed` y sin ningún paso por `delivered`. No alcanza con `deliveredAt`, porque la resolución lo completa (MOVO-337).
+
+### MOVO-335 — Motivo de disputa validado contra el estado del envío
+
+`openDispute` (`disputes.service.ts`) rechaza con `422 DISPUTE_REASON_NOT_ALLOWED` un motivo que no está en `disputeReasonsFor(shipment.status)` de `@movo/shared` (en camino, "dañado" o "entrega equivocada"). Va después de los chequeos de parte, estado y ventana, así que los 403/409/422 previos no cambian. El schema sigue aceptando los cuatro motivos (la regla depende del envío, no del body).
