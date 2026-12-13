@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type Redis from "ioredis";
 import type { FastifyBaseLogger } from "fastify";
 import { MAX_ROUTE_INTERMEDIATES, RouteLatLng, RoutesProvider } from "../../adapters/routes-provider";
+import { haversineKm } from "../../domain/geo";
 
 /**
  * MOVO-346 (punto 14): camino por calles de "Mi ruta", desde el transportista y por todas las paradas en el
@@ -29,9 +30,28 @@ export interface CarrierRoutePolylineOrigin extends RouteLatLng {
   heading?: number;
 }
 
+export interface CarrierRoutePolylineGetOptions {
+  /** MOVO-366 (review de la #358): la preview del viaje necesita que la línea salga del origen del viaje.
+   * Si la guardada arrancó más lejos que esto (la armó "Mi ruta" desde el GPS), se rearma desde `origin`.
+   * Sin la opción, el origen no se mira: "Mi ruta" recorta la línea desde el vehículo. */
+  maxOriginDriftMeters?: number;
+}
+
 export interface CarrierRoutePolylineStore {
   /** `null` si el proveedor falló: la ruta sale igual y el mapa cae a las rectas. */
-  get(carrierId: string, origin: CarrierRoutePolylineOrigin, stops: CarrierRoutePolylineStop[]): Promise<string | null>;
+  get(
+    carrierId: string,
+    origin: CarrierRoutePolylineOrigin,
+    stops: CarrierRoutePolylineStop[],
+    options?: CarrierRoutePolylineGetOptions,
+  ): Promise<string | null>;
+}
+
+/** Origen guardado de una línea ("lat,lng"). `null` si falta o no se puede leer. */
+function parseOrigin(raw: string | null): RouteLatLng | null {
+  const [lat, lng] = (raw ?? "").split(",").map(Number);
+  if (lat === undefined || lng === undefined || Number.isNaN(lat) || Number.isNaN(lng)) return null;
+  return { lat, lng };
 }
 
 export interface CarrierRoutePolylineStoreDeps {
@@ -81,23 +101,33 @@ export function createCarrierRoutePolylineStore(deps: CarrierRoutePolylineStoreD
     await Promise.all([
       deps.redis.set(key, polyline, "EX", CARRIER_ROUTE_POLYLINE_TTL_SECONDS),
       deps.redis.set(`${key}:heading`, builtWithHeading, "EX", CARRIER_ROUTE_POLYLINE_TTL_SECONDS),
+      deps.redis.set(`${key}:origin`, `${origin.lat},${origin.lng}`, "EX", CARRIER_ROUTE_POLYLINE_TTL_SECONDS),
     ]).catch((err: unknown) => warn(err, carrierId, "my_route_polyline_cache_failed"));
     return polyline;
   }
 
   return {
-    async get(carrierId, origin, stops) {
+    async get(carrierId, origin, stops, options) {
       if (stops.length === 0) return null;
       const key = `my_route_polyline:${deps.provider}:${carrierId}:${stopsFingerprint(stops)}`;
       // Redis es accesorio: si falla la lectura se trata como miss y se pide al proveedor.
-      const [cached, failed, builtWithHeading] = await Promise.all([
+      const [cached, failed, builtWithHeading, builtFrom] = await Promise.all([
         deps.redis.get(key),
         deps.redis.get(`${key}:failed`),
         deps.redis.get(`${key}:heading`),
+        deps.redis.get(`${key}:origin`),
       ]).catch((err: unknown) => {
         warn(err, carrierId, "my_route_polyline_cache_failed");
-        return [null, null, null] as const;
+        return [null, null, null, null] as const;
       });
+      // MOVO-366: la preview no muestra una línea que arranca en otro lado. Una guardada antes de este
+      // cambio (sin origen) cuenta como lejana. Si el proveedor falla al rearmarla, mejor sin línea
+      // (el mapa une el origen con las paradas) que una que sale de otro punto.
+      if (cached !== null && options?.maxOriginDriftMeters !== undefined && !failed) {
+        const from = parseOrigin(builtFrom);
+        const driftM = from ? haversineKm(from.lat, from.lng, origin.lat, origin.lng) * 1000 : Infinity;
+        if (driftM > options.maxOriginDriftMeters) return fetchAndCache(key, carrierId, origin, stops);
+      }
       // MOVO-357 (review de la #336): la línea se arma casi siempre en el pedido del foco, antes de que el
       // GPS tenga rumbo. El primer pedido con rumbo sobre una línea armada sin él la rearma, una sola vez
       // (queda marcada) y desde la posición de ahora. Si el proveedor falla, sigue la que había.

@@ -183,4 +183,69 @@ describe("carrier-route-polyline-store", () => {
 
     expect(await store.get("c1", ORIGIN, [])).toBeNull();
   });
+
+  describe("origen de la línea (MOVO-366, review de la #358)", () => {
+    // ~3 km al norte del origen.
+    const FAR = { lat: -31.373, lng: -64.2 };
+
+    function counting() {
+      const origins: Array<{ lat: number; lng: number }> = [];
+      const store = createCarrierRoutePolylineStore({
+        redis: memoryRedis(),
+        provider: "google",
+        routesProvider: createFakeRoutesProvider(route, {
+          async getRoute(input) {
+            origins.push(input.origin);
+            return { ...route, polyline: `from:${input.origin.lat}` };
+          },
+        }),
+      });
+      return { store, origins };
+    }
+
+    it("sin la opción, reusa la línea aunque se haya armado desde otro punto (\"Mi ruta\" la recorta)", async () => {
+      const { store, origins } = counting();
+      await store.get("c1", FAR, STOPS);
+
+      expect(await store.get("c1", ORIGIN, STOPS)).toBe(`from:${FAR.lat}`);
+      expect(origins).toHaveLength(1);
+    });
+
+    it("con maxOriginDriftMeters, rearma desde el origen pedido si la guardada salió de lejos", async () => {
+      const { store, origins } = counting();
+      await store.get("c1", FAR, STOPS);
+
+      expect(await store.get("c1", ORIGIN, STOPS, { maxOriginDriftMeters: 200 })).toBe(`from:${ORIGIN.lat}`);
+      expect(origins).toEqual([FAR, ORIGIN]);
+    });
+
+    it("con maxOriginDriftMeters, reusa la guardada si salió cerca", async () => {
+      const { store, origins } = counting();
+      await store.get("c1", ORIGIN, STOPS);
+
+      expect(await store.get("c1", { lat: ORIGIN.lat + 0.0005, lng: ORIGIN.lng }, STOPS, { maxOriginDriftMeters: 200 })).toBe(
+        `from:${ORIGIN.lat}`,
+      );
+      expect(origins).toHaveLength(1);
+    });
+
+    it("con maxOriginDriftMeters, si el proveedor falla al rearmar, no devuelve la línea de otro punto", async () => {
+      const redis = memoryRedis();
+      let fail = false;
+      const store = createCarrierRoutePolylineStore({
+        redis,
+        provider: "google",
+        routesProvider: createFakeRoutesProvider(route, {
+          async getRoute() {
+            if (fail) throw new Error("google caído");
+            return route;
+          },
+        }),
+      });
+      await store.get("c1", FAR, STOPS);
+      fail = true;
+
+      expect(await store.get("c1", ORIGIN, STOPS, { maxOriginDriftMeters: 200 })).toBeNull();
+    });
+  });
 });

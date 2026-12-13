@@ -5208,3 +5208,7 @@ Las pushes `dispute_opened`/`dispute_resolved` abren `/disputes/:disputeId` (sin
 ### MOVO-335 — Motivos del wizard de disputa según el estado
 
 El paso 1 de `shipments/[id]/dispute.tsx` lista `disputeReasonsFor(shipment.status)` de `@movo/shared` en vez de los cuatro fijos: en camino solo "No llegó a destino" y "Otro motivo". El 422 `DISPUTE_REASON_NOT_ALLOWED` (el envío cambió de estado con el wizard abierto) tiene su propio mensaje.
+
+### MOVO-366 — Preview del recorrido en el detalle del viaje
+
+`components/trips/trip-detail-map.tsx`: con el viaje `declared` y con paquetes, el mapa pide `GET /trips/:id/planned-route` (`useTripPlannedRoute`, `use-trips.ts`) y dibuja el recorrido que va a hacer el transportista: las paradas en orden con el mismo pin de "Mi ruta" (`components/route/route-stop-pin.tsx`, extraído de `route-map.tsx`), la línea por calles (rectas entre las paradas si no viene) y los km/min del recorrido. Mientras carga no se pide la ruta origen → destino; si la preview falla o viene vacía, el mapa vuelve a lo de antes. La query key lleva los paquetes del viaje (id y estado), así la ruta se vuelve a pedir cuando el detalle se refresca con otro conjunto de paquetes, sin sumar invalidaciones en cada mutación.

@@ -18,6 +18,8 @@ import {
 } from "../../adapters/pricing-logistics-client";
 import { createNotificationsClient, NotificationsClient } from "../../adapters/notifications-client";
 import { createRoutesProvider, RoutesProvider } from "../../adapters/routes-provider";
+import { createCarrierRoutePolylineStore } from "../shipments/carrier-route-polyline-store";
+import { shipmentsSchemas } from "../shipments/shipments.schema";
 
 export interface TripsRoutesOptions extends FastifyPluginOptions {
   usersClient?: UsersClient;
@@ -107,6 +109,13 @@ export default async function tripsRoutes(app: FastifyInstance, opts: TripsRoute
       logger: app.log,
       notificationsClient,
       routesProvider,
+      // MOVO-366: mismo store (y misma clave) que `GET /shipments/my-route`.
+      routePolylineStore: createCarrierRoutePolylineStore({
+        redis: app.redis,
+        routesProvider,
+        provider: app.config.ROUTES_PROVIDER,
+        logger: app.log,
+      }),
     });
 
   // POST /trips: declara un nuevo viaje
@@ -220,6 +229,37 @@ export default async function tripsRoutes(app: FastifyInstance, opts: TripsRoute
       });
 
       return reply.send(toTripDto(trip));
+    },
+  );
+
+  // GET /trips/:id/planned-route: recorrido de un viaje sin iniciar (MOVO-366)
+  app.get(
+    "/:id/planned-route",
+    {
+      schema: {
+        summary: "Recorrido planificado de un viaje sin iniciar",
+        description:
+          "MOVO-366: el mismo recorrido que `GET /shipments/my-route` (paradas en el orden del optimizador " +
+          "VRPTW, o en el heurístico si falla, con ETAs y camino por calles), pero desde el origen del viaje " +
+          "y no desde el GPS del transportista, y a la hora de salida si todavía no llegó. Es la preview del " +
+          "mapa del detalle. La línea por calles se cachea por transportista y orden de paradas: es la misma " +
+          "que reusa \"Mi ruta\" al iniciar si el orden no cambia. Sin paquetes ejecutables devuelve la ruta " +
+          "vacía. 409 TRIP_NOT_DECLARED si el viaje ya se inició o terminó (iniciado, la ruta es la de " +
+          "`/shipments/my-route`).",
+        params: tripsSchemas.tripIdParam,
+        response: {
+          200: shipmentsSchemas.myRouteResponse,
+          403: tripsSchemas.errorResponse,
+          404: tripsSchemas.errorResponse,
+          409: tripsSchemas.errorResponse,
+        },
+      },
+    },
+    async (request: FastifyRequest) => {
+      const callerId = requireUserIdFromHeader(request);
+      const callerRoles = getUserRolesFromHeader(request);
+      const { id } = request.params as { id: string };
+      return service.getTripPlannedRoute({ tripId: id, callerId, callerRoles });
     },
   );
 

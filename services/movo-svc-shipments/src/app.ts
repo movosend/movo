@@ -303,6 +303,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   const tripsRouteOpts: TripsRoutesOptions = {
     prefix: "/trips",
     ...(opts.usersClient ? { usersClient: opts.usersClient } : {}),
+    ...(opts.routesProvider ? { routesProvider: opts.routesProvider } : {}),
     ...(opts.pricingLogisticsClient ? { pricingLogisticsClient: opts.pricingLogisticsClient } : {}),
     ...(opts.paymentsClient ? { paymentsClient: opts.paymentsClient } : {}),
   };
