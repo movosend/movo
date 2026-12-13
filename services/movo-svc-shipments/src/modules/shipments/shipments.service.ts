@@ -57,12 +57,8 @@ import { quoteCarrierWithdrawal, quoteShipmentCancellation } from "../../domain/
 import { attributePickupMiss, PickupMissAttribution } from "../../domain/pickup-attribution";
 import { canTransition } from "../../domain/shipment-state-machine";
 import { QuoteStore, quoteFingerprint } from "./quote-store";
-import {
-  aggregateCarrierStops,
-  buildDegradedRoute,
-  buildEmptyRoute,
-  mapOptimizedRoute,
-} from "../../domain/carrier-route";
+import { aggregateCarrierStops } from "../../domain/carrier-route";
+import { buildCarrierRoute } from "./build-carrier-route";
 import {
   ActiveShipmentRole,
   getInitials,
@@ -3436,46 +3432,15 @@ export function createShipmentsService(
       // 2. Composición de paradas (AC2)
       const stops = aggregateCarrierStops(shipments);
 
-      // 3. Si no hay paradas activas, ruta vacía (AC4)
-      if (stops.length === 0) {
-        return buildEmptyRoute();
-      }
-
-      // 4. Invocación a pricing-logistics con fallback de degradación heurística (AC6)
-      let route: CarrierRoute;
-      if (!pricingLogisticsClient) {
-        logger?.warn(
-          { event: "my_route_solver_missing", carrierId },
-          "pricingLogisticsClient no inyectado -- retornando ruta degradada"
-        );
-        route = buildDegradedRoute(stops);
-      } else {
-        try {
-          const result = await pricingLogisticsClient.optimizeRoute({
-            carrierLocation: { lat: location.lat, lng: location.lng },
-            stops,
-            // MOVO-346: sin hora de partida, el solver usaba su reloj sin zona.
-            departureTime: new Date().toISOString(),
-          });
-          route = mapOptimizedRoute(result);
-        } catch (err) {
-          logger?.warn(
-            { err, event: "my_route_solver_failed", carrierId },
-            "Fallo al invocar el optimizador de rutas -- aplicando degradación heurística (AC6)"
-          );
-          route = buildDegradedRoute(stops);
-        }
-      }
-
-      // 5. MOVO-346: camino por calles en el orden de la ruta (optimizada o degradada). El store
-      // nunca tira: si el proveedor falla, `polyline: null` y el mapa cae a las rectas.
-      if (!routePolylineStore) return route;
-      const polyline = await routePolylineStore.get(
+      // 3-5. Ruta vacía sin paradas (AC4), optimizador con fallback heurístico (AC6) y camino por
+      // calles (MOVO-346), compartidos con la preview del viaje sin iniciar (MOVO-366).
+      return buildCarrierRoute(
+        { pricingLogisticsClient, routePolylineStore, logger },
         carrierId,
         heading === undefined ? location : { ...location, heading },
-        route.stops,
+        stops,
+        new Date(),
       );
-      return { ...route, polyline };
     },
 
     /**

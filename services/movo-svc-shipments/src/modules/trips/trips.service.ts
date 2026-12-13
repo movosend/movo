@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FastifyBaseLogger } from "fastify";
 import {
   ApiError,
+  CarrierRoute,
   MAX_ACTIVE_RECURRING_SERIES,
   TRIP_DEPARTURE_PAST_TOLERANCE_MS,
   ShipmentStatus,
@@ -37,6 +38,8 @@ import { formatPickupInstant, toArgentinaCalendarDate } from "../../domain/picku
 import { aggregateCarrierStops } from "../../domain/carrier-route";
 import { PricingLogisticsClient } from "../../adapters/pricing-logistics-client";
 import { assertTripAccess } from "./trip-access";
+import { buildCarrierRoute } from "../shipments/build-carrier-route";
+import type { CarrierRoutePolylineStore } from "../shipments/carrier-route-polyline-store";
 
 export interface TripsService {
   createTrip(params: {
@@ -50,6 +53,13 @@ export interface TripsService {
     callerId: string;
     callerRoles: UserRole[];
   }): Promise<TripWithAcceptedPackages>;
+
+  /** MOVO-366: recorrido planificado de un viaje sin iniciar, desde su origen. */
+  getTripPlannedRoute(params: {
+    tripId: string;
+    callerId: string;
+    callerRoles: UserRole[];
+  }): Promise<CarrierRoute>;
 
   listCarrierTrips(params: {
     callerId: string;
@@ -289,6 +299,9 @@ export function createTripsService(deps: {
   notificationsClient?: NotificationsClient;
   /** Solo alimenta el ETA del push al emisor -- best-effort, ver `dispatchTripStartedPushes`. */
   routesProvider?: RoutesProvider;
+  /** MOVO-366: camino por calles de la preview del viaje, el mismo cache que "Mi ruta". Sin él la
+   * preview sale con `polyline: null` y el mapa une las paradas con rectas. */
+  routePolylineStore?: CarrierRoutePolylineStore;
 }): TripsService {
   const {
     tripRepository,
@@ -301,6 +314,7 @@ export function createTripsService(deps: {
     logger,
     notificationsClient,
     routesProvider,
+    routePolylineStore,
   } = deps;
   const carrierGate = { usersClient, paymentsClient, shipmentRepository };
 
@@ -392,6 +406,40 @@ export function createTripsService(deps: {
         : trip.packages;
 
       return { ...trip, packages };
+    },
+
+    /**
+     * MOVO-366: el recorrido de un viaje `declared` antes de iniciarlo, para el mapa del detalle. Es el
+     * mismo armado de "Mi ruta" (`buildCarrierRoute`: optimizador, fallback heurístico y camino por
+     * calles), con dos diferencias: arranca en el origen del viaje y no en el GPS, y sale a la hora de
+     * salida si todavía no llegó. Iniciado, el recorrido es el de `GET /shipments/my-route`.
+     */
+    async getTripPlannedRoute({ tripId, callerId, callerRoles }) {
+      const trip = await tripRepository.findById(tripId);
+      if (!trip) {
+        throw new ApiError(404, "TRIP_NOT_FOUND", `El viaje '${tripId}' no existe.`);
+      }
+      assertTripAccess(trip, callerId, callerRoles, {
+        forbiddenMessage: "No tenés permiso para ver la ruta de este viaje.",
+      });
+      if (trip.status !== TripStatus.DECLARED) {
+        throw new ApiError(
+          409,
+          "TRIP_NOT_DECLARED",
+          `El recorrido planificado es de un viaje sin iniciar (estado actual: '${trip.status}').`,
+        );
+      }
+
+      const shipments = await shipmentRepository.listActiveShipments("carrierId", trip.carrierId, trip.id);
+      const now = new Date();
+      const departureTime = trip.departureAt > now ? trip.departureAt : now;
+      return buildCarrierRoute(
+        { pricingLogisticsClient, routePolylineStore, logger },
+        trip.carrierId,
+        { lat: trip.originLat, lng: trip.originLng },
+        aggregateCarrierStops(shipments),
+        departureTime,
+      );
     },
 
     async listCarrierTrips({ callerId, callerRoles, page, limit, status, scope }) {
