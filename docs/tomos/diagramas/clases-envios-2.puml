@@ -1,0 +1,54 @@
+@startuml clases-envios-2
+' Dominio de envíos (movo-svc-shipments). Atributos del esquema Prisma; operaciones de los servicios del módulo.
+hide circle
+skinparam linetype ortho
+
+skinparam nodesep 24
+skinparam ranksep 30
+
+class Rating {
+  raterId : UUID
+  rateeId : UUID
+  role : RatingRole
+  score : Int
+  comment : String
+  --
+  createRating()
+  updateRating()
+}
+class ReceiverTransferRequest {
+  requestedBy : UUID
+  newReceiverId : UUID
+  status : ReceiverTransferStatus
+  newReceiverDeadline : DateTime
+  --
+  requestTransfer()
+  acceptTransfer()
+  rejectTransfer()
+}
+class Dispute {
+  openedBy : UUID
+  reason : DisputeReason
+  status : DisputeStatus
+  openedAt : DateTime
+  --
+  openDispute()
+  addStatement()
+}
+class DisputeStatement {
+  kind : DisputeStatementKind
+  text : String
+}
+class ChatMessage {
+  authorId : UUID
+  body : String
+  moderated : Boolean
+}
+class Shipment <<movo>>
+
+Shipment "1" *-- "0..*" Rating : calificaciones
+Shipment "1" *-- "0..*" ReceiverTransferRequest
+Shipment "1" *-- "0..*" Dispute
+Dispute "1" *-- "0..*" DisputeStatement
+Shipment "1" *-- "0..*" ChatMessage
+@enduml

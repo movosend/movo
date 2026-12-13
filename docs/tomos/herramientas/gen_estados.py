@@ -17,6 +17,9 @@ DIAGRAMAS = [
 ]
 
 
+PARTES = {"estados-envio": [("1", "de la solicitud a la asignación"), ("2", "del retiro al cierre")]}
+
+
 def main() -> None:
     out = ["# Diagramas de Transición de Estados\n"]
     out.append(
@@ -36,7 +39,11 @@ def main() -> None:
     for ident, titulo, texto, fuente in DIAGRAMAS:
         out.append(f"## {titulo}\n")
         out.append(texto + "\n")
-        out.append(f"![Diagrama de estados: {titulo}.](diagrama:{ident}){{.borde .sin-corte}}\n")
+        if ident in PARTES:  # el grafo completo no entra legible en una página: se parte en dos figuras
+            for n, (suf, desc) in enumerate(PARTES[ident], 1):
+                out.append(f"![Diagrama de estados: {titulo}. Parte {n} de {len(PARTES[ident])}: {desc}.](diagrama:{ident}-{suf}){{.borde .sin-corte}}\n")
+        else:
+            out.append(f"![Diagrama de estados: {titulo}.](diagrama:{ident}){{.borde .sin-corte}}\n")
         out.append(f"*Fuente:* `{fuente}`\n")
     print("\n".join(out))
 

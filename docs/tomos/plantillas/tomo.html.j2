@@ -41,7 +41,7 @@
   @page :left { margin: 25mm 25mm 22mm 25mm; }
 {% endif %}
 {% include '_portadas.css.j2' %}
-{% if edicion == 'digital' %}{% include '_tapa.css.j2' %}{% endif %}
+{% include '_tapa.css.j2' %}
   .pt, .sep, .presentacion, .indice, .ficha, .equipo-pg { break-before: right; }
   .datos-edicion { break-before: left; }
   body { string-set: tomo-corto "Movo · {{ tomo.numero_largo }} · {{ tomo.titulo }}"; }
@@ -49,10 +49,8 @@
 </head>
 <body class="ed-{{ edicion }}">
 
-{% if edicion == 'digital' %}
-{# ───────────── Tapa (edición digital) ───────────── #}
+{# ───────────── Tapa (las dos ediciones: la impresa es un único PDF con todas las páginas) ───────────── #}
 <section class="pagina-tapa">{% include '_tapa_frente.html.j2' %}</section>
-{% endif %}
 
 {# ───────────── Carátula interna (portada) ───────────── #}
 <section class="pt">
@@ -115,7 +113,7 @@
     <p><span>Autoría y desarrollo</span>{% for i in p.integrantes %}{{ i.nombre }} {{ i.apellido|title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
     <p><span>Identidad visual</span>Manual de Marca de {{ p.software }}</p>
     <p><span>Diseño de tapas</span>Equipo {{ p.software }}</p>
-    <p><span>Fotos del equipo</span>Sitio institucional de {{ p.software }}</p>
+    <p><span>Fotos del equipo</span>Archivo personal del equipo</p>
     <p><span>Composición</span>HTML y CSS de impresión (WeasyPrint) a partir del repositorio del proyecto. Texto en Inter, código y datos en JetBrains Mono. Diagramas en PlantUML, notación UML 2.</p>
     {% if p.edicion.papel %}<p><span>Papel</span>{{ p.edicion.papel }}</p>{% endif %}
   </div>
@@ -274,22 +272,11 @@
 
 {# ───────────── El equipo (cierre) ───────────── #}
 <section class="equipo-pg">
-  {{ puntos_interior|safe }}
-  <div class="marca"><img src="assets/logos/movo-marca.svg" alt="Movo"><span>movo</span></div>
-  <h2 class="unnumbered gigante" id="el-equipo" data-marcador="El equipo">{{ p.equipo.titular[0] }}<br>{{ p.equipo.titular[1] }}</h2>
-  <div class="textos">{% for t in p.equipo.parrafos %}<p>{{ t }}</p>{% endfor %}</div>
-  <div class="fotos">
-    {% for i in p.integrantes %}
-    <figure><img src="{{ i.foto }}" alt="{{ i.nombre }} {{ i.apellido|title }}"><figcaption><span class="nom">{{ i.nombre }} {{ i.apellido|title }}</span><span class="leg">Leg. {{ i.legajo }}</span></figcaption></figure>
-    {% endfor %}
-  </div>
-  <div class="cierre">{{ p.equipo.cierre }}</div>
+{% include '_equipo_escritorio.html.j2' %}
 </section>
 
-{% if edicion == 'digital' %}
-{# ───────────── Contratapa (edición digital) ───────────── #}
+{# ───────────── Contratapa ───────────── #}
 <section class="pagina-tapa ultima">{% include '_tapa_contra.html.j2' %}</section>
-{% endif %}
 
 </body>
 </html>

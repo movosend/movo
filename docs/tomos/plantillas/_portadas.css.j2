@@ -73,23 +73,57 @@
 .pagina-tapa.ultima { break-before: left; break-after: auto; }
 .pagina-tapa .tp-frente, .pagina-tapa .tp-contra { left: 0; top: 0; }
 
-/* El equipo: página de cierre, fondo lima con las fotos del equipo (misma sección que el sitio institucional) */
-.equipo-pg { page: portada; position: relative; width: 210mm; height: 297mm; overflow: hidden; background: var(--lime); color: var(--ink-950); break-after: page; }
-.equipo-pg svg.puntos { position: absolute; left: 0; top: 0; }
-.equipo-pg h2.gigante { position: absolute; left: {{ mm(88) }}; right: {{ mm(88) }}; top: 50mm; margin: 0; padding: 0; border: 0; font: 600 48pt/.95 "Inter"; letter-spacing: -.055em; color: var(--ink-950); }
-.equipo-pg .textos { position: absolute; left: {{ mm(88) }}; top: 98mm; width: 148mm; }
-.equipo-pg .textos p { margin: 0 0 4.2mm; text-align: left; hyphens: manual; }
-.equipo-pg .textos p:nth-child(1) { font: 500 12.5pt/1.42 "Inter"; letter-spacing: -.015em; }
-.equipo-pg .textos p:nth-child(2) { font: 400 9.8pt/1.55 "Inter"; }
-.equipo-pg .textos p:nth-child(3) { font: 600 11pt/1.45 "Inter"; letter-spacing: -.01em; }
-.equipo-pg .fotos { position: absolute; left: {{ mm(88) }}; right: {{ mm(88) }}; bottom: 45mm; display: flex; }
-.equipo-pg figure { flex: 1; margin: 0 3mm 0 0; }
-.equipo-pg figure:last-child { margin-right: 0; }
-.equipo-pg figure img { display: block; width: 100%; border-radius: 1.6mm; background: var(--ink-950); }
-.equipo-pg figcaption { text-align: left; color: var(--ink-950); font-size: inherit; margin-top: 2.2mm; padding-top: 1.6mm; border-top: 1.5pt solid var(--ink-950); }
-.equipo-pg figcaption .nom { display: block; font: 600 8.2pt/1.15 "Inter"; letter-spacing: -.025em; }
-.equipo-pg figcaption .leg { display: block; margin-top: .8mm; font: 500 6.4pt/1.2 "JetBrains Mono"; letter-spacing: .04em; }
-.equipo-pg .cierre { position: absolute; left: {{ mm(88) }}; right: {{ mm(88) }}; bottom: {{ mm(64) }}; font: 600 15pt/1.2 "Inter"; letter-spacing: -.035em; }
+/* El equipo: página de cierre, escritorio de macOS con las fotos del equipo (plantillas/_equipo_escritorio.html.j2).
+   La pantalla lima la dibuja .pantalla en las dos ediciones: hoja entera en la digital, tarjeta en la impresa. */
+.equipo-pg { page: portada; position: relative; width: 210mm; height: 297mm; overflow: hidden; background: #fff; color: var(--ink-950); break-after: page; }
+.equipo-pg .pantalla{position:absolute;background:var(--lime);overflow:hidden}
+.equipo-pg .escena{position:absolute}
+.equipo-pg .icono{position:absolute;width:30mm;text-align:center;font:500 5pt/1.25 "Inter";color:#0A0A0B}
+.equipo-pg .icono svg{display:block;width:12mm;height:10mm;margin:0 auto 1.2mm}
+.equipo-pg .icono span{display:inline-block;padding:.4mm 1.2mm;border-radius:.8mm}
+.equipo-pg .icono span.sel{background:#0A64FF;color:#fff}
+.equipo-pg .icono .peso{display:block;color:rgba(10,10,11,.55);font-size:4.4pt;padding-top:0}
+/* Barra de menús de macOS (escala: 1 px de pantalla = 0,15 mm) */
+.equipo-pg .menubar{position:absolute;left:0;top:0;right:0;z-index:5;height:5.6mm;background:rgba(255,255,255,.38);display:flex;align-items:center;padding:0 4mm;font:500 6.6pt/1 "Inter";letter-spacing:-.01em;white-space:nowrap}
+.equipo-pg .menubar .manzana{width:2.6mm;height:3.1mm;margin-right:4.2mm}
+.equipo-pg .menubar b{font-weight:700;margin-right:4.2mm}
+.equipo-pg .menubar span{margin-right:4.2mm}
+.equipo-pg .menubar .der{margin-left:auto;display:flex;align-items:center}
+.equipo-pg .menubar .der > *{margin-left:3.6mm}
+.equipo-pg .menubar .der img{width:3.2mm;height:3.2mm}
+/* Ventana */
+.equipo-pg .win{position:absolute;border-radius:1.6mm;overflow:hidden;background:#fff;
+  box-shadow:0 0 0 .2mm rgba(0,0,0,.24),0 .5mm 0 .4mm rgba(0,0,0,.07),0 1.2mm 0 1.1mm rgba(0,0,0,.05),0 2mm 0 2mm rgba(0,0,0,.04),0 3mm 0 3.2mm rgba(0,0,0,.03),0 4mm 0 4.6mm rgba(0,0,0,.02)}
+.equipo-pg .win.atras{box-shadow:0 0 0 .2mm rgba(0,0,0,.2),0 .5mm 0 .4mm rgba(0,0,0,.05),0 1.2mm 0 1.2mm rgba(0,0,0,.035),0 2.2mm 0 2.4mm rgba(0,0,0,.025)}
+.equipo-pg .barra{height:7.8mm;background:#F6F6F6;border-bottom:.2mm solid #DCDCDC;display:flex;align-items:center;padding:0 2.2mm;position:relative}
+.equipo-pg .semaforo{display:flex;align-items:center;margin-right:3.4mm}
+.equipo-pg .semaforo i{display:block;width:1.8mm;height:1.8mm;border-radius:50%;margin-right:1.2mm;box-shadow:inset 0 0 0 .1mm rgba(0,0,0,.18)}
+.equipo-pg .semaforo .r{background:#FF5F57}
+.equipo-pg .semaforo .a{background:#FEBC2E}
+.equipo-pg .semaforo .v{background:#28C840}
+.equipo-pg .atras .semaforo i{background:#DCDCDC;box-shadow:inset 0 0 0 .1mm rgba(0,0,0,.12)}
+.equipo-pg .titulo{font:700 5.4pt/1.15 "Inter";letter-spacing:-.01em;white-space:nowrap;color:#262626}
+.equipo-pg .titulo small{display:block;font:500 4.4pt/1.2 "Inter";color:#8A8A8E;letter-spacing:0}
+.equipo-pg .atras .titulo{color:#9A9A9E}
+.equipo-pg .iconos{margin-left:auto;display:flex;align-items:center}
+.equipo-pg .iconos svg{width:3mm;height:3mm;margin-left:2mm}
+.equipo-pg .atras .iconos svg{opacity:.45}
+.equipo-pg .lienzo{background:#E8E8E8;background-size:cover;background-repeat:no-repeat;background-position:center}
+/* TextEdit */
+.equipo-pg .formato{height:6.2mm;background:#F6F6F6;border-bottom:.2mm solid #DCDCDC;display:flex;align-items:center;padding:0 2.6mm;font:500 4.8pt/1 "Inter";color:#3A3A3C}
+.equipo-pg .formato .sel{border:.15mm solid #CFCFD2;border-radius:.8mm;background:#fff;padding:.7mm 1.6mm;margin-right:1.4mm;display:flex;align-items:center}
+.equipo-pg .formato .sel:after{content:"⌄";margin-left:1.4mm;font-size:4pt;color:#8A8A8E;position:relative;top:-.3mm}
+.equipo-pg .formato .bt{border:.15mm solid #CFCFD2;border-radius:.8mm;background:#fff;padding:.7mm 1.3mm;margin-right:.0mm}
+.equipo-pg .formato .grupo{display:flex;margin-right:1.4mm}
+.equipo-pg .formato .grupo .bt{border-radius:0;margin-left:-.15mm}
+.equipo-pg .formato .grupo .bt:first-child{border-radius:.8mm 0 0 .8mm;margin-left:0}
+.equipo-pg .formato .grupo .bt:last-child{border-radius:0 .8mm .8mm 0}
+.equipo-pg .hoja{padding:4.6mm 10mm 0;font:400 9pt/1.43 "Inter"}
+.equipo-pg .hoja h2.unnumbered{border:0;padding:0;margin:0 0 3.2mm;font:700 12.5pt/1.2 "Inter";letter-spacing:-.02em}
+.equipo-pg .hoja .firma{font-weight:700;margin-top:3.4mm}
+.equipo-pg .hoja p{margin:0 0 2.2mm;text-align:left;hyphens:manual}
+.equipo-pg .caret{display:inline-block;width:.35mm;height:4.2mm;background:#0A64FF;vertical-align:-1mm;margin-left:.3mm}
+.equipo-pg .cursor{position:absolute;width:5.2mm;height:7.6mm}
 
 /* Página de créditos (verso de la portada) */
 .datos-edicion { font-size: 8.4pt; line-height: 1.5; }
@@ -103,3 +137,15 @@
 .datos-edicion .logos-c { margin-top: 6mm; display: flex; align-items: center; }
 .datos-edicion .logos-c img { height: 9mm; margin-right: 8mm; }
 .datos-edicion .logos-c img.isi { height: 8mm; }
+
+{% if edicion != 'digital' %}
+/* Edición impresa: sin full bleed. El color se dibuja como una tarjeta con margen de {{ margen_impresa }} mm y esquinas redondeadas;
+   el contenido conserva sus coordenadas (el .lima y la página siguen de 210 mm, solo cambia el fondo). */
+.lima { background: none; }
+.lima::before { content: ""; position: absolute; left: {{ margen_impresa }}mm; top: {{ margen_impresa }}mm; right: {{ margen_impresa }}mm; bottom: 0;
+  background: var(--lime); border-radius: {{ radio_tarjeta }}mm; }
+.pagina-tapa { background: none; }
+.pagina-tapa::before { content: ""; position: absolute; left: {{ margen_impresa }}mm; top: {{ margen_impresa }}mm; right: {{ margen_impresa }}mm; bottom: {{ margen_impresa }}mm;
+  background: {{ tapa.color }}; border-radius: {{ radio_tarjeta }}mm; }
+.pagina-tapa > div { position: relative; }
+{% endif %}

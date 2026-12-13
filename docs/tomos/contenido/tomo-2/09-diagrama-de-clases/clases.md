@@ -13,13 +13,17 @@ Se aplican estas convenciones de lectura:
 
 La entidad raíz es `User`, que concentra la cuenta, el estado de verificación y los datos de contacto. Los **roles** (`sender`, `carrier`, `receiver`, `admin`) no son un campo fijo: un mismo usuario puede tener varios a la vez, por eso se modelan como una relación `UserRoleGrant`. La verificación de identidad y de licencia se registra intento por intento en `KycVerification`; `User` conserva solo el estado vigente. Las **sanciones** son un historial de solo agregar filas: suspender, inhabilitar o levantar agrega o cierra una fila, nunca modifica el pasado. La clave pública del dispositivo (`DeviceKey`) es la que verifica la firma del handshake criptográfico.
 
-![Diagrama de clases del contexto de identidad.](diagrama:clases-identidad){.borde .sin-corte}
+![Diagrama de clases del contexto de identidad. Parte 1 de 2: identidad y verificación.](diagrama:clases-identidad-1){.borde .sin-corte}
+
+![Diagrama de clases del contexto de identidad. Parte 2 de 2: seguridad y moderación (`User` aparece sin atributos, que figuran en la parte 1).](diagrama:clases-identidad-2){.borde .sin-corte}
 
 # Contexto de Envíos
 
 `Shipment` es el agregado raíz: su ciclo de vida lo gobierna una máquina de estados (ver el documento de diagramas de estados) y su historia queda en `ShipmentEvent`, una línea de tiempo inmutable. Los transportistas compiten por un envío mediante `Offer`; una oferta aceptada puede asociarse a un `Trip` (el viaje declarado por el transportista), que a su vez recibe la traza GPS en `CarrierPosition`. La custodia física se prueba con `HandshakeEvent` (retiro y entrega) y con las fotos de `ShipmentPhoto`. Las calificaciones, las solicitudes de transferencia del receptor, las disputas y el chat cuelgan del envío y mueren con él.
 
-![Diagrama de clases del contexto de envíos.](diagrama:clases-envios){.borde .sin-corte}
+![Diagrama de clases del contexto de envíos. Parte 1 de 2: envío, ofertas y viaje.](diagrama:clases-envios-1){.borde .sin-corte}
+
+![Diagrama de clases del contexto de envíos. Parte 2 de 2: calificaciones, transferencia de receptor, disputas y chat (`Shipment` aparece sin atributos, que figuran en la parte 1).](diagrama:clases-envios-2){.borde .sin-corte}
 
 # Contexto de Pagos
 

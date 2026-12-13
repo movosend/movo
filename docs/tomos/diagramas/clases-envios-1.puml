@@ -1,9 +1,10 @@
-@startuml clases-envios
+@startuml clases-envios-1
 ' Dominio de envíos (movo-svc-shipments). Atributos del esquema Prisma; operaciones de los servicios del módulo.
 hide circle
 skinparam linetype ortho
-skinparam nodesep 36
-skinparam ranksep 40
+
+skinparam nodesep 24
+skinparam ranksep 30
 
 class Shipment <<movo>> {
   id : UUID
@@ -65,6 +66,11 @@ class Trip <<movo>> {
   cancelTrip()
   getTripMatches()
 }
+class CarrierPosition {
+  lat : Decimal
+  lng : Decimal
+  capturedAt : DateTime
+}
 class HandshakeEvent {
   stage : HandshakeStage
   actorId : UUID
@@ -76,59 +82,11 @@ class HandshakeEvent {
   generateHandshake()
   confirmHandshake()
 }
-class Rating {
-  raterId : UUID
-  rateeId : UUID
-  role : RatingRole
-  score : Int
-  comment : String
-  --
-  createRating()
-  updateRating()
-}
-class ReceiverTransferRequest {
-  requestedBy : UUID
-  newReceiverId : UUID
-  status : ReceiverTransferStatus
-  newReceiverDeadline : DateTime
-  --
-  requestTransfer()
-  acceptTransfer()
-  rejectTransfer()
-}
-class Dispute {
-  openedBy : UUID
-  reason : DisputeReason
-  status : DisputeStatus
-  openedAt : DateTime
-  --
-  openDispute()
-  addStatement()
-}
-class DisputeStatement {
-  kind : DisputeStatementKind
-  text : String
-}
-class ChatMessage {
-  authorId : UUID
-  body : String
-  moderated : Boolean
-}
-class CarrierPosition {
-  lat : Decimal
-  lng : Decimal
-  capturedAt : DateTime
-}
 
 Shipment "1" *-- "1..*" ShipmentEvent : línea de tiempo
 Shipment "1" *-- "0..*" ShipmentPhoto : evidencia
 Shipment "1" o-- "0..*" Offer : recibe
 Offer "0..*" --> "0..1" Trip : asociada a
 Shipment "1" *-- "0..*" HandshakeEvent : custodia
-Shipment "1" *-- "0..*" Rating : calificaciones
-Shipment "1" *-- "0..*" ReceiverTransferRequest
-Shipment "1" *-- "0..*" Dispute
-Dispute "1" *-- "0..*" DisputeStatement
-Shipment "1" *-- "0..*" ChatMessage
 Trip "1" o-- "0..*" CarrierPosition : traza
 @enduml
