@@ -371,6 +371,7 @@ export function createFakeUsersClient(
     kycReviews?: AdminKycReviewDetail[];
     kycDecisions?: Array<{ sessionId: string; decision: string; reason: string; actorId: string; firstName?: string; lastName?: string }>;
     kycDecideError?: ApiError;
+    diditStatuses?: Record<string, "active" | "in_review" | "blocked">;
     /** Detalle de Didit por sesión; sin entrada, `KYC_EVIDENCE_NOT_FOUND`. `kycEvidenceError` simula que Didit no responde. */
     kycEvidence?: Record<string, AdminKycEvidence>;
     kycEvidenceError?: ApiError;
@@ -601,6 +602,15 @@ export function createFakeUsersClient(
       const evidence = data.kycEvidence?.[sessionId];
       if (!evidence) throw new ApiError(422, "KYC_EVIDENCE_NOT_FOUND", "Didit no tiene detalle de esta sesión.");
       return evidence;
+    },
+    async getDiditStatus(userId) {
+      if (data.down) throw usersDown();
+      return { userId, personStatus: data.diditStatuses?.[userId] ?? null };
+    },
+    async setDiditStatus(userId, body) {
+      if (data.down) throw usersDown();
+      data.diditStatuses = { ...(data.diditStatuses ?? {}), [userId]: body.status };
+      return { userId, personStatus: body.status };
     },
     async decideKycReview(sessionId, body, actorId) {
       if (data.down) throw usersDown();

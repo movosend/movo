@@ -49,6 +49,42 @@ export interface AdminKycReviewRow {
    * intento ya no está en revisión: al decidirse, ese dato se reemplaza por el de la decisión.
    */
   inReviewSince: string | null;
+  /**
+   * Estado del intento. Con el listado de Didit (`DIDIT_LIVE_API_KEY` o `DIDIT_MODE=live`) la pantalla lista todas las
+   * sesiones (la última de cada persona) y no solo las de revisión; sin él viene siempre `manual_review`.
+   */
+  status?: AdminKycReviewHistoryItem["status"];
+}
+
+export type AdminKycPersonStatus = "active" | "in_review" | "blocked";
+
+/**
+ * Pestañas del listado de KYC (sale de Didit): el estado de la verificación. `unfinished` junta las que no llegaron a una
+ * decisión (sin iniciar, en curso o vencidas).
+ */
+export type AdminKycReviewStatusFilter = "manual_review" | "approved" | "rejected" | "unfinished";
+
+/** Verificaciones por pestaña, con la búsqueda y el tipo aplicados pero sin el filtro de estado. */
+export type AdminKycReviewStatusCounts = Record<AdminKycReviewStatusFilter, number>;
+
+/** Lo que un admin puede hacer con una persona en Didit desde el panel: activarla o bloquearla (no se la pone en revisión). */
+export type AdminKycPersonDecision = "active" | "blocked";
+
+/**
+ * `POST /admin/users/:id/didit-status`: aprueba (activa) o bloquea a la persona en Didit, como el selector de su consola. No
+ * cambia sus verificaciones ni el KYC de la cuenta en Movo: Didit lo aplica a las que vengan. El motivo usa los mismos largos
+ * que la decisión de KYC y queda en Didit y en la bitácora.
+ */
+export interface AdminKycPersonStatusRequest {
+  status: AdminKycPersonDecision;
+  reason: string;
+}
+
+/** `GET /admin/users/:id/didit-status` y la respuesta del `POST`. */
+export interface AdminKycPersonStatusResponse {
+  userId: string;
+  /** `null` si Didit no conoce a la persona (nunca se verificó con la aplicación que lee el panel). */
+  personStatus: AdminKycPersonStatus | null;
 }
 
 /** `GET /admin/kyc/reviews`. */
@@ -58,6 +94,8 @@ export interface AdminKycReviewPage {
   pageSize: number;
   /** Total de casos en revisión que cumplen el filtro. */
   total: number;
+  /** Solo cuando el listado sale de Didit (`DIDIT_LIVE_API_KEY`): la cola de la base son todas `manual_review`. */
+  statusCounts?: AdminKycReviewStatusCounts;
 }
 
 /** Un intento previo del mismo usuario y tipo, para dar contexto al decidir. */

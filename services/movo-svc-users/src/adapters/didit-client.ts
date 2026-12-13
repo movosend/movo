@@ -1,6 +1,6 @@
 import { KycStatus } from "@movo/shared";
 import { VerificationType } from "../models/kyc-verification";
-import { createHttpDiditClient } from "./http-didit-client";
+import { createHttpDiditClient, createHttpDiditSessionReader } from "./http-didit-client";
 import { createMockDiditClient } from "./mock-didit-client";
 
 /** Sesión de verificación creada contra Didit.me (AC1). */
@@ -164,4 +164,62 @@ export function createDiditClient(config: DiditClientConfig): DiditClient {
     });
   }
   return createMockDiditClient();
+}
+
+/** Una fila de `GET /v3/sessions/` de Didit (proyección liviana: el detalle completo sale de `getSessionDecision`). */
+export interface DiditSessionSummary {
+  sessionId: string;
+  /** Vocabulario crudo de Didit (`DiditRawStatus`). */
+  rawStatus: string;
+  /** El `userId` de Movo con el que se abrió la sesión (`null` si se creó desde la consola de Didit). */
+  vendorData: string | null;
+  fullName: string | null;
+  /** Link temporal de Didit (vence en una hora): no se guarda. */
+  portraitImage: string | null;
+  /** Nombre del tipo de documento como lo informa Didit ("Driver's License", "Identity Card", …). */
+  documentType: string | null;
+  createdAt: string;
+  /** `short_description` de las alertas principales que Didit marcó. */
+  warnings: string[];
+}
+
+/** Estado de una persona en Didit (el selector Activo / En revisión / Bloqueado de su consola), aparte del de cada sesión. */
+export type DiditPersonStatus = "active" | "in_review" | "blocked";
+
+/**
+ * Lecturas contra Didit del panel (`/kyc`): el listado de sesiones, el estado de cada persona y la decisión completa de una
+ * sesión. Separado de `DiditClient` porque puede ir contra otra aplicación de Didit (`DIDIT_LIVE_API_KEY`, la de producción)
+ * que la que crea las sesiones.
+ */
+export interface DiditSessionReader {
+  /** Todas las sesiones de personas (KYC, no KYB), de la más nueva a la más vieja. */
+  listSessions(): Promise<DiditSessionSummary[]>;
+  /** Estado de cada persona (`GET /v3/users/`), por `vendor_data`. */
+  listPersonStatuses(): Promise<Map<string, DiditPersonStatus>>;
+  /**
+   * Activa o bloquea a una persona (`PATCH /v3/users/{vendor_data}/update-status/`). No toca sus sesiones: Didit lo aplica a
+   * las que vengan (una persona bloqueada tiene sus verificaciones nuevas rechazadas). Devuelve el estado que quedó.
+   *
+   * 404 `KYC_SESSION_NOT_FOUND` si Didit no conoce a la persona; 502 `KYC_PROVIDER_ERROR` si rechazó el pedido (no se aplicó
+   * nada, p. ej. una key sin permiso de escritura sobre personas); 502 `KYC_PROVIDER_UNCONFIRMED` si no se sabe (red, timeout
+   * o 5xx).
+   */
+  updatePersonStatus(vendorData: string, status: "active" | "blocked", reason: string): Promise<DiditPersonStatus>;
+  /** Aprueba o rechaza una sesión, con la key del panel (mismos errores que `DiditClient.updateSessionStatus`). */
+  updateSessionStatus(input: UpdateDiditSessionStatusInput): Promise<void>;
+  getSessionDecision(sessionId: string): Promise<DiditSessionDecision | null>;
+}
+
+/**
+ * El lector del panel, o `null` si no hay ninguna aplicación de Didit contra la que leer (`DIDIT_MODE=mock` sin
+ * `DIDIT_LIVE_API_KEY`): ahí el listado sale de la base, como antes. `DIDIT_LIVE_API_KEY` gana sobre `DIDIT_API_KEY`.
+ */
+export function createDiditSessionReader(config: DiditClientConfig & { DIDIT_LIVE_API_KEY?: string }): DiditSessionReader | null {
+  const baseUrl = config.DIDIT_BASE_URL || DEFAULT_DIDIT_BASE_URL;
+  const liveKey = config.DIDIT_LIVE_API_KEY?.trim();
+  if (liveKey) return createHttpDiditSessionReader({ baseUrl, apiKey: liveKey });
+  if (config.DIDIT_MODE === "live" && config.DIDIT_API_KEY) {
+    return createHttpDiditSessionReader({ baseUrl, apiKey: config.DIDIT_API_KEY });
+  }
+  return null;
 }

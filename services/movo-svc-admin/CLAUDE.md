@@ -290,3 +290,7 @@ Misma PR que MOVO-344. `modules/reports/` registra `GET /admin/reports/:report` 
 ### Corrección del nombre al aprobar una identidad (DD-065)
 
 `POST /admin/kyc/reviews/:sessionId/decision` acepta `firstName` y `lastName` (los dos o ninguno, y solo al aprobar: reglas en el JSON Schema con `KYC_DECISION_NAME_RULES` de `@movo/shared`) y los pasa a `svc-users`, que los normaliza y los guarda como nombre de la cuenta. Sobre una verificación de licencia es 400. El detalle (`GET .../:sessionId`) suma `firstName`/`lastName`, el nombre que la cuenta tiene hoy. La bitácora anota `nameCorrected: true` en el contexto, nunca el nombre (es de solo agregar). Sin nombre del admin ni del documento, aprobar es 409 `KYC_REVIEW_IDENTITY_MISSING`.
+
+### KYC contra Didit producción y estado de la persona en Didit
+
+`GET /admin/kyc/reviews` reenvía `status` (pestaña por estado de la verificación) y devuelve `statusCounts` fuera de `required` (un `svc-users` anterior no lo manda). Rutas nuevas `GET`/`POST /admin/users/:id/didit-status` (`users-client.ts#getDiditStatus`/`setDiditStatus`): el `POST` es `runAdminAction` con `kyc.person_activate`/`kyc.person_block` y el usuario como objetivo, así un admin no se cambia a sí mismo. En la decisión de KYC, una sesión que solo está en Didit y no tiene cuenta se registra en la bitácora con el id de sesión como objetivo. Detalle en `services/movo-svc-users/HISTORIAL.md`.

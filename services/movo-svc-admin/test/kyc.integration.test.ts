@@ -111,6 +111,7 @@ describe("Cola de revisión manual de KYC", { timeout: 15_000 }, () => {
       reviews,
       decisions,
       first,
+      inject,
       rows: () => db.auditLog.findMany({ where: { targetId: user.id }, orderBy: { createdAt: "asc" } }),
       list: (query = "") => inject({ method: "GET", url: `/admin/kyc/reviews${query}`, headers: headers() }),
       evidence: (sessionId: string, headers?: Record<string, string>) =>
@@ -283,6 +284,32 @@ describe("Cola de revisión manual de KYC", { timeout: 15_000 }, () => {
     const response = await t.decide(t.first.sessionId, { decision: "approved", reason: "Documento y rostro coinciden" });
 
     expect(response.json().error).toMatchObject({ code: "KYC_REVIEW_STATUS_CHANGED", details: { status: "rejected" } });
+  });
+
+  it("el estado en Didit se lee y se cambia por usuario; deja una fila kyc.person_*; sobre sí mismo es 403", async () => {
+    const t = await setup();
+    const url = (id: string) => `/admin/users/${id}/didit-status`;
+    const call = (id: string, payload: Record<string, unknown>) =>
+      t.inject({ method: "POST", url: url(id), headers: { "x-user-id": t.me.id, "x-user-roles": "admin" }, payload });
+
+    const before = await t.inject({ method: "GET", url: url(t.user.id), headers: { "x-user-id": t.me.id, "x-user-roles": "admin" } });
+    expect(before.json()).toEqual({ userId: t.user.id, personStatus: null });
+
+    const blocked = await call(t.user.id, { status: "blocked", reason: "Documento adulterado" });
+    expect(blocked.statusCode).toBe(200);
+    expect(blocked.json()).toEqual({ userId: t.user.id, personStatus: "blocked" });
+    expect((await call(t.user.id, { status: "active", reason: "Revisado, está todo bien" })).json().personStatus).toBe("active");
+    expect((await t.rows()).map((row) => [row.action, row.outcome, row.context])).toEqual([
+      ["kyc.person_block", "succeeded", { personStatus: "blocked" }],
+      ["kyc.person_activate", "succeeded", { personStatus: "active" }],
+    ]);
+
+    expect((await call(t.user.id, { status: "in_review", reason: "Revisado, está todo bien" })).statusCode).toBe(400);
+    expect((await call(t.user.id, { status: "blocked", reason: "corto" })).statusCode).toBe(400);
+
+    const self = await call(t.me.id, { status: "active", reason: "Revisado, está todo bien" });
+    expect(self.statusCode).toBe(403);
+    expect(self.json().error.code).toBe("ADMIN_CONFLICT_OF_INTEREST");
   });
 
   it("un admin no puede decidir su propio KYC (conflicto de interés) y no se llama a svc-users", async () => {

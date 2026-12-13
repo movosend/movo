@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createHttpDiditClient } from "../../src/adapters/http-didit-client";
+import { createHttpDiditClient, createHttpDiditSessionReader } from "../../src/adapters/http-didit-client";
 
 // Mismo criterio que twilio/telegram-sms-provider.test.ts: se mockea fetch en vez de
 // pegarle al sandbox real de Didit.me en cada corrida de CI.
@@ -194,5 +194,115 @@ describe("HTTP Didit Client (adapter concreto, MOVO-72)", () => {
     await expect(client.updateSessionStatus({ sessionId: "x", newStatus: "Approved" })).rejects.toMatchObject({
       code: "KYC_PROVIDER_UNCONFIRMED",
     });
+  });
+});
+
+describe("Lector de Didit del panel (listado de sesiones y estado de personas)", () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  it("lista las sesiones de personas, sigue `next` del mismo host y normaliza cada fila", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          next: "https://verification.didit.me/v3/sessions/?offset=500",
+          results: [
+            {
+              session_id: "s1",
+              status: "Approved",
+              vendor_data: "u1",
+              full_name: "Lucas Dalmagro",
+              portrait_image: "https://media.didit.me/p.jpg",
+              document_type: "Identity Card",
+              created_at: "2026-10-14T10:00:00Z",
+              top_warnings: [{ short_description: "Posible fraude" }, { risk: "X" }],
+            },
+            { status: "Approved" },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          next: "https://otro-host.example/v3/sessions/?offset=1000",
+          results: [{ session_id: "s2", status: "Expired", portrait_image: "data:x" }],
+        }),
+      });
+
+    const reader = createHttpDiditSessionReader({ baseUrl: "https://verification.didit.me", apiKey: "live_key" });
+    const sessions = await reader.listSessions();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://verification.didit.me/v3/sessions/?session_kind=user&limit=500&offset=0");
+    expect(fetchMock.mock.calls[0][1].headers["x-api-key"]).toBe("live_key");
+    expect(sessions).toEqual([
+      {
+        sessionId: "s1",
+        rawStatus: "Approved",
+        vendorData: "u1",
+        fullName: "Lucas Dalmagro",
+        portraitImage: "https://media.didit.me/p.jpg",
+        documentType: "Identity Card",
+        createdAt: "2026-10-14T10:00:00Z",
+        warnings: ["Posible fraude"],
+      },
+      expect.objectContaining({ sessionId: "s2", rawStatus: "Expired", portraitImage: null }),
+    ]);
+  });
+
+  it("lee el estado de cada persona de /v3/users/ (IN_REVIEW, BLOCKED, ACTIVE) e ignora los desconocidos", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        next: null,
+        results: [
+          { vendor_data: "u1", status: "IN_REVIEW" },
+          { vendor_data: "u2", status: "BLOCKED" },
+          { vendor_data: "u3", status: "ACTIVE" },
+          { vendor_data: "u4", status: "OTRO" },
+          { vendor_data: null, status: "BLOCKED" },
+        ],
+      }),
+    });
+
+    const reader = createHttpDiditSessionReader({ baseUrl: "https://verification.didit.me", apiKey: "live_key" });
+    const statuses = await reader.listPersonStatuses();
+
+    expect(fetchMock.mock.calls[0][0]).toBe("https://verification.didit.me/v3/users/?limit=500&offset=0");
+    expect([...statuses]).toEqual([
+      ["u1", "in_review"],
+      ["u2", "blocked"],
+      ["u3", "active"],
+    ]);
+  });
+
+  it("cambia el estado de la persona con PATCH /v3/users/{vendor_data}/update-status/", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ vendor_data: "u 1", status: "BLOCKED" }) });
+    const reader = createHttpDiditSessionReader({ baseUrl: "https://verification.didit.me", apiKey: "live_key" });
+
+    await expect(reader.updatePersonStatus("u 1", "blocked", "Documento adulterado")).resolves.toBe("blocked");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://verification.didit.me/v3/users/u%201/update-status/");
+    expect(init).toMatchObject({ method: "PATCH", headers: { "x-api-key": "live_key" } });
+    expect(JSON.parse(init.body)).toEqual({ status: "BLOCKED", reason: "Documento adulterado" });
+  });
+
+  it("al cambiar el estado: 404 si Didit no conoce a la persona, 4xx rechazado y 5xx sin confirmar", async () => {
+    const reader = createHttpDiditSessionReader({ baseUrl: "https://verification.didit.me", apiKey: "k" });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 });
+    await expect(reader.updatePersonStatus("u1", "active", "ok")).rejects.toMatchObject({ statusCode: 404, code: "KYC_SESSION_NOT_FOUND" });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 403 });
+    await expect(reader.updatePersonStatus("u1", "active", "ok")).rejects.toMatchObject({ statusCode: 502, code: "KYC_PROVIDER_ERROR" });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+    await expect(reader.updatePersonStatus("u1", "active", "ok")).rejects.toMatchObject({ statusCode: 502, code: "KYC_PROVIDER_UNCONFIRMED" });
+  });
+
+  it("502 KYC_PROVIDER_ERROR si Didit responde con error", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 401 });
+    const reader = createHttpDiditSessionReader({ baseUrl: "https://verification.didit.me", apiKey: "k" });
+    await expect(reader.listSessions()).rejects.toMatchObject({ statusCode: 502, code: "KYC_PROVIDER_ERROR" });
   });
 });

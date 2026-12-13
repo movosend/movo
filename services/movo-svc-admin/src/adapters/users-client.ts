@@ -7,6 +7,9 @@ import {
   AdminKycCard,
   AdminKycDecision,
   AdminKycDecisionResponse,
+  AdminKycReviewStatusFilter,
+  AdminKycPersonStatusRequest,
+  AdminKycPersonStatusResponse,
   AdminKycEvidence,
   AdminKycReviewDetail,
   AdminKycReviewPage,
@@ -96,7 +99,13 @@ export interface UsersClient extends InternalClient {
   liftSanction(userId: string, sanctionId: string, reason: string, actorId: string, ctx: RequestContext): Promise<AccountSanction>;
   // Cola de revisión manual de KYC (`/internal/admin/kyc/reviews`). Solo lista los intentos en `manual_review`.
   listKycReviews(
-    query: { type?: AdminKycVerificationType | undefined; q: string; page: number; pageSize: number },
+    query: {
+      type?: AdminKycVerificationType | undefined;
+      status?: AdminKycReviewStatusFilter | undefined;
+      q: string;
+      page: number;
+      pageSize: number;
+    },
     ctx: RequestContext,
   ): Promise<AdminKycReviewPage>;
   /** 404 `KYC_SESSION_NOT_FOUND`. También devuelve un intento ya resuelto, con `decidable: false`. */
@@ -112,6 +121,15 @@ export interface UsersClient extends InternalClient {
    * `KYC_SESSION_NOT_FOUND`; 409 `KYC_REVIEW_STATUS_CHANGED` / `KYC_REVIEW_SUPERSEDED`; 502 `KYC_PROVIDER_ERROR`
    * (Didit rechazó el pedido: no se aplicó nada, a diferencia de `USERS_SERVICE_UNAVAILABLE`).
    */
+  /** `GET /internal/admin/users/:id/didit-status`: estado de la persona en Didit (`null` si Didit no la conoce). */
+  getDiditStatus(userId: string, ctx: RequestContext): Promise<AdminKycPersonStatusResponse>;
+  /** `POST /internal/admin/users/:id/didit-status`: aprueba (activa) o bloquea a la persona en Didit. */
+  setDiditStatus(
+    userId: string,
+    body: AdminKycPersonStatusRequest,
+    actorId: string,
+    ctx: RequestContext,
+  ): Promise<AdminKycPersonStatusResponse>;
   decideKycReview(
     sessionId: string,
     body: { decision: AdminKycDecision; reason: string; firstName?: string; lastName?: string },
@@ -217,6 +235,8 @@ const isEvidence = (body: unknown): body is AdminKycEvidence =>
   Array.isArray(body.reviews);
 const isDecisionResponse = (body: unknown): body is AdminKycDecisionResponse =>
   isRecord(body) && isString(body.sessionId) && isString(body.userId) && isString(body.verificationType) && isString(body.status);
+const isPersonStatusResponse = (body: unknown): body is AdminKycPersonStatusResponse =>
+  isRecord(body) && isString(body.userId) && (body.personStatus === null || isString(body.personStatus));
 const isRevokeResult = (body: unknown): body is AdminSessionsRevokeResult => isRecord(body) && isNumber(body.revokedRefreshTokens);
 
 /** Además del resultado público, qué falló después del cambio ya aplicado (solo para la bitácora). */
@@ -482,6 +502,7 @@ export function createUsersClient(config: { USERS_SERVICE_URL: string }): UsersC
     async listKycReviews(query, ctx) {
       const params = new URLSearchParams({ q: query.q, page: String(query.page), pageSize: String(query.pageSize) });
       if (query.type) params.set("type", query.type);
+      if (query.status) params.set("status", query.status);
       const result = await client.request(`${KYC_REVIEWS_PATH}?${params.toString()}`, ctx, {
         isValid: isReviewPage,
         notFoundCodes: [],
@@ -508,6 +529,32 @@ export function createUsersClient(config: { USERS_SERVICE_URL: string }): UsersC
         relayServerErrorCodes: ["KYC_PROVIDER_ERROR"],
       });
       return orKycSessionNotFound(result);
+    },
+
+    async getDiditStatus(userId, ctx) {
+      const result = await client.request(`/internal/admin/users/${encodeURIComponent(userId)}/didit-status`, ctx, {
+        timeoutMs: 15000,
+        isValid: isPersonStatusResponse,
+        notFoundCodes: [],
+        relayServerErrorCodes: ["KYC_PROVIDER_ERROR"],
+      });
+      if (result === null) throw new ApiError(502, "USERS_SERVICE_UNAVAILABLE", "El servicio de usuarios devolvió una respuesta inválida.");
+      return result;
+    },
+
+    async setDiditStatus(userId, body, actorId, ctx) {
+      const result = await client.request(`/internal/admin/users/${encodeURIComponent(userId)}/didit-status`, ctx, {
+        method: "POST",
+        body,
+        actorId,
+        timeoutMs: 15000,
+        isValid: isPersonStatusResponse,
+        notFoundCodes: [],
+        // Igual que la decisión: solo el rechazo seguro de Didit se relaya; lo demás queda `unknown` en la bitácora.
+        relayServerErrorCodes: ["KYC_PROVIDER_ERROR"],
+      });
+      if (result === null) throw new ApiError(502, "USERS_SERVICE_UNAVAILABLE", "El servicio de usuarios devolvió una respuesta inválida.");
+      return result;
     },
 
     async decideKycReview(sessionId, body, actorId, ctx) {

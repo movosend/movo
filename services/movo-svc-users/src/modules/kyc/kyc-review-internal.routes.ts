@@ -7,13 +7,16 @@ import {
   ADMIN_KYC_REVIEW_DEFAULT_PAGE_SIZE,
   ADMIN_KYC_REVIEW_MAX_PAGE_SIZE,
   AdminKycDecisionResponse,
+  AdminKycReviewStatusFilter,
+  AdminKycPersonStatusRequest,
+  AdminKycPersonStatusResponse,
   AdminKycVerificationType,
   ApiError,
   KycStatus,
   KYC_DECISION_NAME_RULES,
   PERSON_NAME_FIELD_PATTERN,
 } from "@movo/shared";
-import { createDiditClient, DiditClient } from "../../adapters/didit-client";
+import { createDiditClient, createDiditSessionReader, DiditClient, DiditSessionReader } from "../../adapters/didit-client";
 import { createPushNotificationProvider, PushNotificationProvider } from "../../adapters/push-notification-provider";
 import { createNotificationsService } from "../notifications/notifications.service";
 import { requireUserIdFromHeader } from "../../utils/require-user-id";
@@ -23,6 +26,8 @@ import { createKycReviewService } from "./kyc-review.service";
 export interface KycReviewInternalRoutesOptions extends FastifyPluginOptions {
   /** Override solo para tests de integración, mismo criterio que `KycRoutesOptions`. */
   diditClient?: DiditClient;
+  /** `null` fuerza el listado desde la base (lo que pasa sin ninguna key de Didit). */
+  diditReader?: DiditSessionReader | null;
   pushProvider?: PushNotificationProvider;
 }
 
@@ -67,8 +72,23 @@ const rowProperties = {
   reason: nullableString,
   requestedAt: { type: "string" },
   inReviewSince: nullableString,
+  status: { type: "string" },
 } as const;
 const rowRequired = ["sessionId", "userId", "fullName", "photoUrl", "verificationType", "reason", "requestedAt", "inReviewSince"];
+
+const userParam = {
+  type: "object",
+  required: ["id"],
+  properties: { id: { type: "string", format: "uuid" } },
+} as const;
+const personStatusResponse = {
+  type: "object",
+  required: ["userId", "personStatus"],
+  properties: {
+    userId: { type: "string" },
+    personStatus: { type: ["string", "null"], enum: ["active", "in_review", "blocked", null] },
+  },
+} as const;
 
 const sessionParam = {
   type: "object",
@@ -149,6 +169,7 @@ const schemas = {
       type: "object",
       properties: {
         type: verificationType,
+        status: { type: "string", enum: ["manual_review", "approved", "rejected", "unfinished"] },
         q: { type: "string", maxLength: 100, default: "" },
         page: { type: "integer", minimum: 1, default: 1 },
         pageSize: {
@@ -164,6 +185,16 @@ const schemas = {
         type: "object",
         required: ["items", "page", "pageSize", "total"],
         properties: {
+          statusCounts: {
+            type: "object",
+            required: ["manual_review", "approved", "rejected", "unfinished"],
+            properties: {
+              manual_review: { type: "integer" },
+              approved: { type: "integer" },
+              rejected: { type: "integer" },
+              unfinished: { type: "integer" },
+            },
+          },
           items: { type: "array", items: { type: "object", required: rowRequired, properties: rowProperties } },
           page: { type: "integer" },
           pageSize: { type: "integer" },
@@ -214,6 +245,30 @@ const schemas = {
     params: sessionParam,
     response: { 200: evidenceResponse, 404: errorResponse, 422: errorResponse, 502: errorResponse },
   },
+  personStatus: {
+    hide: true,
+    params: userParam,
+    response: { 200: personStatusResponse, ...errors },
+  },
+  setPersonStatus: {
+    hide: true,
+    params: userParam,
+    body: {
+      type: "object",
+      required: ["status", "reason"],
+      additionalProperties: false,
+      properties: {
+        status: { type: "string", enum: ["active", "blocked"] },
+        reason: {
+          type: "string",
+          minLength: ADMIN_KYC_DECISION_REASON_MIN_LENGTH,
+          maxLength: ADMIN_KYC_DECISION_REASON_MAX_LENGTH,
+        },
+      },
+    },
+    response: { 200: personStatusResponse, ...errors },
+  },
+
   decision: {
     hide: true,
     params: sessionParam,
@@ -260,18 +315,20 @@ export default async function kycReviewInternalRoutes(app: FastifyInstance, opts
   const pushProvider = opts.pushProvider ?? createPushNotificationProvider(app.config);
   const notifications = createNotificationsService(app.db, pushProvider, app.log);
   const kycService = createKycService(app.db, diditClient, app.config.DIDIT_WEBHOOK_SECRET, app.log, notifications);
-  const reviews = createKycReviewService(app.db, diditClient);
+  const diditReader = opts.diditReader !== undefined ? opts.diditReader : createDiditSessionReader(app.config);
+  const reviews = createKycReviewService(app.db, diditClient, diditReader);
 
   const sessionIdOf = (request: FastifyRequest) => (request.params as { sessionId: string }).sessionId;
 
   app.get("/admin/kyc/reviews", { schema: schemas.list }, async (request: FastifyRequest) => {
-    const { type, q, page, pageSize } = request.query as {
+    const { type, status, q, page, pageSize } = request.query as {
       type?: AdminKycVerificationType;
+      status?: AdminKycReviewStatusFilter;
       q: string;
       page: number;
       pageSize: number;
     };
-    return reviews.list({ type, q, page, pageSize });
+    return reviews.list({ type, status, q, page, pageSize });
   });
 
   app.get("/admin/kyc/reviews/:sessionId", { schema: schemas.detail }, async (request: FastifyRequest) =>
@@ -283,6 +340,30 @@ export default async function kycReviewInternalRoutes(app: FastifyInstance, opts
     void reply.header("Cache-Control", "no-store");
     return reviews.evidence(sessionIdOf(request));
   });
+
+  // Estado de la persona en Didit, por usuario (la ficha del panel): la persona es la cuenta de Movo (`vendor_data`).
+  const userIdOf = (request: FastifyRequest) => (request.params as { id: string }).id;
+  app.get(
+    "/admin/users/:id/didit-status",
+    { schema: schemas.personStatus },
+    async (request: FastifyRequest): Promise<AdminKycPersonStatusResponse> => reviews.personStatus(userIdOf(request))
+  );
+
+  app.post(
+    "/admin/users/:id/didit-status",
+    { schema: schemas.setPersonStatus },
+    async (request: FastifyRequest): Promise<AdminKycPersonStatusResponse> => {
+      const adminId = requireUserIdFromHeader(request);
+      const { status, reason } = request.body as AdminKycPersonStatusRequest;
+      const userId = userIdOf(request);
+      const result = await reviews.setPersonStatus(userId, status, reason.trim());
+      app.log.info(
+        { userId, adminId, personStatus: result.personStatus, event: "kyc_person_status_changed" },
+        "estado de la persona en Didit cambiado desde el panel"
+      );
+      return result;
+    }
+  );
 
   app.post(
     "/admin/kyc/reviews/:sessionId/decision",
@@ -309,6 +390,17 @@ export default async function kycReviewInternalRoutes(app: FastifyInstance, opts
       let keepLock = false;
       let resolved;
       try {
+        // Con el lector de Didit (`DIDIT_LIVE_API_KEY`) la decisión se le pide a esa aplicación de Didit y la cuenta se
+        // actualiza por su webhook.
+        if (diditReader) {
+          const name = firstName !== undefined && lastName !== undefined ? { firstName, lastName } : undefined;
+          const done = await reviews.decideOnDidit(sessionId, decision, reason, name);
+          app.log.info(
+            { adminId, externalSessionId: sessionId, decision, event: "kyc_review_decided_on_didit" },
+            "decisión de KYC pedida a Didit desde el panel"
+          );
+          return done;
+        }
         resolved = await kycService.decideManualReview({
           externalSessionId: sessionId,
           decision: decision === "approved" ? KycStatus.APPROVED : KycStatus.REJECTED,

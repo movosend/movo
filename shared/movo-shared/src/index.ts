@@ -706,6 +706,12 @@ export {
 } from "./types/admin-kyc";
 export type {
   AdminKycVerificationType,
+  AdminKycPersonStatus,
+  AdminKycReviewStatusFilter,
+  AdminKycReviewStatusCounts,
+  AdminKycPersonDecision,
+  AdminKycPersonStatusRequest,
+  AdminKycPersonStatusResponse,
   AdminKycDecision,
   AdminKycReviewRow,
   AdminKycReviewPage,

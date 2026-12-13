@@ -47,7 +47,16 @@ const rowProperties = {
   reason: nullableStr,
   requestedAt: str,
   inReviewSince: nullableStr,
+  status: str,
 };
+
+const ROW_REQUIRED = Object.keys(rowProperties).filter((key) => key !== "status");
+
+const userParams = { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } } as const;
+const personStatusResponse = object({
+  userId: str,
+  personStatus: { type: ["string", "null"], enum: ["active", "in_review", "blocked", null] },
+});
 
 const sessionParams = object({ sessionId: { type: "string", minLength: 1, maxLength: 128 } });
 
@@ -109,6 +118,7 @@ export const kycSchemas = {
       type: "object",
       properties: {
         type: verificationType,
+        status: { type: "string", enum: ["manual_review", "approved", "rejected", "unfinished"] },
         q: { type: "string", maxLength: 100, default: "" },
         page: { type: "integer", minimum: 1, default: 1 },
         pageSize: {
@@ -120,7 +130,15 @@ export const kycSchemas = {
       },
     },
     response: {
-      200: object({ items: { type: "array", items: object(rowProperties) }, page: int, pageSize: int, total: int }),
+      // `status` no se exige: un `svc-users` anterior no lo manda.
+      200: object({
+        items: { type: "array", items: object(rowProperties, ROW_REQUIRED) },
+        page: int,
+        pageSize: int,
+        total: int,
+        // Fuera de `required`: un `svc-users` anterior (o la cola de la base) no los manda.
+        statusCounts: { type: "object", properties: { manual_review: int, approved: int, rejected: int, unfinished: int } },
+      }, ["items", "page", "pageSize", "total"]),
       ...errors,
     },
   },
@@ -142,7 +160,7 @@ export const kycSchemas = {
           type: "array",
           items: object({ sessionId: str, status: str, requestedAt: str, resolvedAt: nullableStr, reason: nullableStr }),
         },
-      }),
+      }, [...ROW_REQUIRED, "status", "resolvedAt", "email", "phone", "firstName", "lastName", "expirationDate", "decidable", "history"]),
       ...errors,
     },
   },
@@ -150,6 +168,28 @@ export const kycSchemas = {
   evidence: {
     params: sessionParams,
     response: { 200: evidence, ...errors, 422: errorResponse },
+  },
+
+  personStatus: {
+    params: userParams,
+    response: { 200: personStatusResponse, ...errors },
+  },
+
+  setPersonStatus: {
+    params: userParams,
+    body: {
+      type: "object",
+      required: ["status", "reason"],
+      additionalProperties: false,
+      properties: {
+        status: { type: "string", enum: ["active", "blocked"] },
+        reason: { type: "string", minLength: 1, maxLength: ADMIN_KYC_DECISION_REASON_MAX_LENGTH },
+      },
+    },
+    response: {
+      200: personStatusResponse,
+      ...errors,
+    },
   },
 
   decide: {
