@@ -5,6 +5,7 @@ import type {
   AdminKycEvidence,
   AdminKycReviewDetail,
   AdminKycReviewPage,
+  AdminKycReviewStatusFilter,
   AdminKycVerificationType,
 } from "@movo/shared/src/types/admin-kyc"
 import { SEEDS } from "@/lib/users/fixtures"
@@ -97,9 +98,13 @@ const find = (sessionId: string) => state().reviews.find((r) => r.sessionId === 
 export async function mockListKycReviews(input: {
   q: string
   type?: AdminKycVerificationType
+  status?: AdminKycReviewStatusFilter
   page: number
 }): Promise<AdminKycReviewPage> {
   await sleep(latency())
+  // Los casos del modo fixtures son todos de revisión: con otra pestaña no aparece ninguno.
+  if (input.status && input.status !== "manual_review")
+    return { items: [], page: input.page, pageSize: 20, total: 0 }
   const q = input.q.trim().toLowerCase()
   const open = state()
     .reviews.filter((r) => r.decidable)

@@ -15,15 +15,16 @@ import { internalReturnPath } from "@/lib/auth/policy"
 const DISPUTE = "0e1d2c3b-4a59-4687-9a6b-5c4d3e2f0142"
 
 describe("estado de Métricas en la URL", () => {
-  it("los datos reales son el default: solo `datos=demo` activa la demostración", () => {
-    expect(parseMetricsState({}).demo).toBe(false)
-    expect(parseMetricsState({ datos: "otra" }).demo).toBe(false)
+  it("los datos de demostración son el default: solo `datos=reales` pide los reales", () => {
+    expect(parseMetricsState({}).demo).toBe(true)
+    expect(parseMetricsState({ datos: "otra" }).demo).toBe(true)
+    expect(parseMetricsState({ datos: "reales" }).demo).toBe(false)
     expect(metricsHref(EMPTY_METRICS_STATE)).toBe("/metrics")
-    expect(metricsHref({ ...EMPTY_METRICS_STATE, demo: true })).toBe(
-      "/metrics?datos=demo"
+    expect(metricsHref({ ...EMPTY_METRICS_STATE, demo: false })).toBe(
+      "/metrics?datos=reales"
     )
-    expect(internalReturnPath("/metrics?datos=demo")).toBe(
-      "/metrics?datos=demo"
+    expect(internalReturnPath("/metrics?datos=reales")).toBe(
+      "/metrics?datos=reales"
     )
   })
 
@@ -35,9 +36,9 @@ describe("estado de Métricas en la URL", () => {
       to: "2026-10-20",
       band: "200_500",
       dispute: DISPUTE,
-      demo: true,
+      demo: false,
     })
-    expect(href).toContain("datos=demo")
+    expect(href).toContain("datos=reales")
     const state = parseMetricsState(
       Object.fromEntries(new URL(href, "https://x").searchParams)
     )
@@ -48,7 +49,7 @@ describe("estado de Métricas en la URL", () => {
       to: "2026-10-20",
       band: "200_500",
       dispute: DISPUTE,
-      demo: true,
+      demo: false,
     })
     expect(metricsRange(state, "2026-11-01")).toEqual({
       from: "2026-10-01",

@@ -40,19 +40,31 @@ describe("cola de KYC", () => {
     expect(link).toHaveAttribute("href", "/kyc/sess-1")
     expect(screen.getAllByText(/Identidad/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Documento borroso/).length).toBeGreaterThan(0)
-    expect(screen.getByText("hace 5 días")).toBeInTheDocument()
+    expect(screen.getByText("En revisión hace 5 días")).toBeInTheDocument()
+  })
+
+  it("una verificación que no está en revisión muestra su estado de Didit", () => {
+    render(
+      <KycRows
+        rows={[row({ status: "approved", inReviewSince: null })]}
+        filtered={false}
+      />
+    )
+
+    expect(screen.getByText("Aprobado")).toBeInTheDocument()
+    expect(screen.queryByText(/En revisión/)).not.toBeInTheDocument()
   })
 
   it("un caso sin motivo legible lo dice", () => {
     render(<KycRows rows={[row({ reason: null })]} filtered={false} />)
 
-    expect(screen.getByText(/Sin detalle/)).toBeInTheDocument()
+    expect(screen.getByText(/Sin alertas/)).toBeInTheDocument()
   })
 
-  it("sin casos: 'no hay verificaciones para revisar'; con filtro: 'ningún caso coincide'", () => {
+  it("sin casos: 'no hay verificaciones'; con filtro: 'ningún caso coincide'", () => {
     const { rerender } = render(<KycRows rows={[]} filtered={false} />)
     expect(
-      screen.getByText("No hay verificaciones para revisar")
+      screen.getByText("No hay verificaciones")
     ).toBeInTheDocument()
 
     rerender(<KycRows rows={[]} filtered />)

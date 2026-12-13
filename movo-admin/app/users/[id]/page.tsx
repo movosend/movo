@@ -127,7 +127,12 @@ export default async function Page({
             <div className="flex min-w-0 flex-col gap-4">
               <ProfileSection profile={user} />
               <Streamed id="kyc">
-                <KycSection id={id} isCarrier={isCarrier} />
+                <KycSection
+                  id={id}
+                  isCarrier={isCarrier}
+                  fullName={user.fullName}
+                  isSelf={admin.id === user.id}
+                />
               </Streamed>
               <Streamed id="vehiculo">
                 <VehicleSection id={id} isCarrier={isCarrier} />

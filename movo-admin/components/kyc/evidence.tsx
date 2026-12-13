@@ -3,6 +3,8 @@ import { ApiError } from "@movo/shared/src/errors/api-error"
 import type { AdminKycEvidence } from "@movo/shared/src/types/admin-kyc"
 import { publicError } from "@/lib/auth/api"
 import { getKycEvidence } from "@/lib/kyc/api"
+import { kycPhoto } from "@/lib/kyc/photo"
+import { warmKycPhotos } from "@/lib/kyc/photo-cache"
 import { initialsOf } from "@/lib/initials"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -25,7 +27,10 @@ async function tryEvidence(
   sessionId: string
 ): Promise<{ ok: true; evidence: AdminKycEvidence } | { ok: false; error: unknown }> {
   try {
-    return { ok: true, evidence: await getKycEvidence(sessionId) }
+    const evidence = await getKycEvidence(sessionId)
+    // El navegador las pide recién cuando se pinta la sección: así ya están bajando (`warm` no repite una en curso).
+    warmKycPhotos(Object.values(evidence.images))
+    return { ok: true, evidence }
   } catch (error) {
     return { ok: false, error }
   }
@@ -69,7 +74,7 @@ export async function HeaderPhoto({
 export function HeaderAvatar({ fullName, src }: { fullName: string; src: string | null }) {
   return (
     <Avatar aria-hidden className="size-[72px] flex-none ring-4 ring-card shadow-[var(--shadow-3)]">
-      {src && <AvatarImage src={src} alt="" referrerPolicy="no-referrer" className="object-cover" />}
+      {src && <AvatarImage src={kycPhoto(src, "avatar")} alt="" referrerPolicy="no-referrer" className="object-cover" />}
       <AvatarFallback className="bg-avatar text-xl font-semibold text-foreground">
         {initialsOf(fullName)}
       </AvatarFallback>

@@ -62,43 +62,60 @@ function shortcutBlocked(event: KeyboardEvent): boolean {
  * en la cara del admin. Montado, el diálogo sigue abierto con "Quedó aprobada" hasta que lo cierra, y después se ve que
  * la decisión fue suya (no "lo resolvió otra persona").
  */
-export function DecisionPanel({ decidable, ...props }: Props & { decidable: boolean }) {
+export function DecisionPanel({
+  decidable,
+  status,
+  quiet = false,
+  ...props
+}: Props & {
+  decidable: boolean
+  /** Estado actual de la verificación: una aprobada solo se puede rechazar y una rechazada solo aprobar. */
+  status?: string
+  /** Sin el aviso de "ya no se puede decidir": el caso muestra otras acciones en su lugar. */
+  quiet?: boolean
+}) {
   const [open, setOpen] = useState<AdminKycDecision | null>(null)
   const [decided, setDecided] = useState<AdminKycDecision | null>(null)
+  const canApprove = status !== "approved"
+  const canReject = status !== "rejected"
 
   useEffect(() => {
     if (!decidable) return
     const onKey = (event: KeyboardEvent) => {
       if (open || shortcutBlocked(event)) return
       const key = event.key.toLowerCase()
-      if (key === "a") {
+      if (key === "a" && canApprove) {
         event.preventDefault()
         setOpen("approved")
-      } else if (key === "d") {
+      } else if (key === "d" && canReject) {
         event.preventDefault()
         setOpen("rejected")
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [open, decidable])
+  }, [open, decidable, canApprove, canReject])
 
   return (
     <>
       {decidable ? (
         <div className="flex flex-wrap gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => setOpen("rejected")}
-            aria-keyshortcuts="D"
-          >
-            <X aria-hidden data-icon="inline-start" /> Rechazar <Kbd>D</Kbd>
-          </Button>
-          <Button type="button" size="lg" onClick={() => setOpen("approved")} aria-keyshortcuts="A">
-            <Check aria-hidden data-icon="inline-start" /> Aprobar <Kbd>A</Kbd>
-          </Button>
+          {canReject && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={() => setOpen("rejected")}
+              aria-keyshortcuts="D"
+            >
+              <X aria-hidden data-icon="inline-start" /> Rechazar <Kbd>D</Kbd>
+            </Button>
+          )}
+          {canApprove && (
+            <Button type="button" size="lg" onClick={() => setOpen("approved")} aria-keyshortcuts="A">
+              <Check aria-hidden data-icon="inline-start" /> Aprobar <Kbd>A</Kbd>
+            </Button>
+          )}
         </div>
       ) : decided ? (
         <div role="status" className="flex max-w-[320px] flex-col items-start gap-1.5">
@@ -112,10 +129,10 @@ export function DecisionPanel({ decidable, ...props }: Props & { decidable: bool
             className="h-[26px] gap-[7px] px-[11px] text-[13px]"
           />
           <Link href="/kyc" className="text-[13px] font-medium underline underline-offset-4">
-            Volver a la cola
+            Volver al listado
           </Link>
         </div>
-      ) : (
+      ) : quiet ? null : (
         <p className="max-w-[300px] text-[13px] text-fg2">
           Este caso ya no se puede decidir: ya se resolvió o la persona abrió una verificación más nueva. En la bitácora se
           ve quién lo decidió.
@@ -207,7 +224,7 @@ function DecisionForm({
             href="/kyc"
             className="text-sm font-medium underline underline-offset-4"
           >
-            Volver a la cola
+            Volver al listado
           </Link>
         </div>
       </>

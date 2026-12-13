@@ -1,10 +1,13 @@
-import { IdCard, ScanFace, Wallet } from "lucide-react"
+import { IdCard, ScanFace, ShieldCheck, Wallet } from "lucide-react"
+import type { AdminKycPersonStatus } from "@movo/shared/src/types/admin-kyc"
 import type {
   AdminKycCard,
   AdminUserMercadoPago,
 } from "@movo/shared/src/types/admin-users"
 import { formatDate, KYC, type Pill } from "@/lib/users/format"
 import { loadSection } from "@/lib/users/load"
+import { getDiditStatus } from "@/lib/kyc/api"
+import { DiditStatusControls } from "../didit-status"
 import { ReportSection } from "../ficha-status"
 import { SectionError } from "../section-error"
 import {
@@ -112,6 +115,75 @@ function Card({
   )
 }
 
+const DIDIT_PILL: Record<AdminKycPersonStatus, Pill> = {
+  active: { label: "Aprobado", tone: "success" },
+  in_review: { label: "En revisión", tone: "warning" },
+  blocked: { label: "Bloqueado", tone: "danger" },
+}
+
+/** Estado de la persona en Didit (`undefined` = no se pudo consultar; `null` = Didit no la conoce). */
+async function diditStatusOf(
+  userId: string
+): Promise<AdminKycPersonStatus | null | undefined> {
+  try {
+    return (await getDiditStatus(userId)).personStatus
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Estado de la persona en Didit (el selector Aprobado / En revisión / Bloqueado de su consola), aparte del de cada
+ * verificación. Se cambia desde acá: aprobar o bloquear.
+ */
+function DiditCard({
+  userId,
+  fullName,
+  isSelf,
+  status,
+}: {
+  userId: string
+  fullName: string
+  isSelf: boolean
+  status: AdminKycPersonStatus | null | undefined
+}) {
+  const pill: Pill =
+    status === undefined
+      ? { label: "No disponible", tone: "neutral" }
+      : status === null
+        ? { label: "Sin registrar", tone: "neutral" }
+        : DIDIT_PILL[status]
+  return (
+    <div className="flex flex-col gap-3.5 rounded-lg border p-4">
+      <div className="flex items-center gap-2.5">
+        <IconTile className={cn("size-9 rounded-[9px]", TONE_BG[pill.tone])}>
+          <ShieldCheck className="size-[18px]" />
+        </IconTile>
+        <span className="flex-1 text-sm font-semibold">Estado en Didit</span>
+        <StatusPill pill={pill} dot />
+      </div>
+      <span className="text-[13px] text-fg2">
+        {status === undefined
+          ? "No pudimos consultar Didit. Reintentá en un rato."
+          : status === null
+            ? "Didit no tiene registrada a esta persona: nunca hizo una verificación."
+            : status === "blocked"
+              ? "Didit rechaza cualquier verificación nueva que haga."
+              : status === "in_review"
+                ? "Sus próximas verificaciones quedan en revisión manual en Didit."
+                : "Sus verificaciones siguen el flujo normal de Didit."}
+      </span>
+      {status && !isSelf && (
+        <DiditStatusControls
+          userId={userId}
+          fullName={fullName}
+          personStatus={status}
+        />
+      )}
+    </div>
+  )
+}
+
 const MP_PILL: Record<AdminUserMercadoPago["status"], Pill> = {
   linked: { label: "Vinculada", tone: "success" },
   not_linked: { label: "Sin vincular", tone: "neutral" },
@@ -170,11 +242,18 @@ function mpCard(
 export async function KycSection({
   id,
   isCarrier,
+  fullName,
+  isSelf,
 }: {
   id: string
   isCarrier: boolean
+  fullName: string
+  isSelf: boolean
 }) {
-  const result = await loadSection(id, "kyc")
+  const [result, diditStatus] = await Promise.all([
+    loadSection(id, "kyc"),
+    diditStatusOf(id),
+  ])
   if (!result.ok)
     return (
       <SectionShell id="kyc">
@@ -239,6 +318,12 @@ export async function KycSection({
                 ]
           }
           attempts={license.attempts}
+        />
+        <DiditCard
+          userId={id}
+          fullName={fullName}
+          isSelf={isSelf}
+          status={diditStatus}
         />
         <Card icon={Wallet} title="Mercado Pago" {...mpCard(mp, isCarrier)} />
       </div>

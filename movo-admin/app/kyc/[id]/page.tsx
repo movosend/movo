@@ -57,12 +57,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   }
 
   const type = review ? KYC_TYPE_LABEL[review.verificationType] : ""
-  // Estado del intento: un `manual_review` que ya no se puede decidir es uno reemplazado por una verificación más nueva.
+  // Estado del intento: un `manual_review` que ya no se puede decidir y tiene otros intentos es uno reemplazado por uno más
+  // nuevo (una sesión que solo está en Didit tampoco se decide acá, pero no tiene historial).
   const statusPill: Pill | null = review
-    ? !review.decidable && review.status === "manual_review"
+    ? !review.decidable && review.status === "manual_review" && review.history.length > 0
       ? { label: "Reemplazado", tone: "neutral" }
       : (KYC[review.status] ?? { label: review.status, tone: "neutral" })
     : null
+  const headerPill = statusPill
   const inReviewSince = review?.inReviewSince ?? null
   const attempts = review ? review.history.length + 1 : 0
   const TypeIcon = review?.verificationType === "license" ? Car : IdCard
@@ -97,7 +99,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   className="flex w-fit items-center gap-1.5 text-[13px] font-medium text-fg2 hover:text-foreground"
                 >
                   <ArrowLeft aria-hidden className="size-4" />
-                  Volver a la cola
+                  Volver al listado
                 </Link>
                 <div className="flex flex-wrap items-center gap-5">
                   <Suspense fallback={<HeaderAvatar fullName={review.fullName} src={review.photoUrl} />}>
@@ -112,8 +114,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                       <h1 className="mr-1.5 text-[28px] leading-[1.15] font-semibold tracking-[-0.025em]">
                         {review.fullName}
                       </h1>
-                      {statusPill && (
-                        <StatusPill pill={statusPill} dot className="h-[26px] gap-[7px] px-[11px] text-[13px]" />
+                      {headerPill && (
+                        <StatusPill pill={headerPill} dot className="h-[26px] gap-[7px] px-[11px] text-[13px]" />
                       )}
                       <span className="inline-flex h-[26px] items-center gap-1.5 rounded-full border border-border-strong bg-card px-2.5 text-[13px]">
                         <TypeIcon aria-hidden className="size-3.5" />
@@ -141,6 +143,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   {/* Siempre montado: si se reemplazara al resolverse, el admin perdería la confirmación de su decisión. */}
                   <DecisionPanel
                     decidable={review.decidable}
+                    status={review.status}
+                    // Una sesión que solo está en Didit no se decide acá y no tiene un "ya se resolvió" que explicar.
+                    quiet={!review.decidable && review.history.length === 0}
                     sessionId={review.sessionId}
                     fullName={review.fullName}
                     firstName={review.firstName}
@@ -209,11 +214,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                     <h2 id="kyc-rail-title" className="text-sm font-semibold">
                       Persona
                     </h2>
-                    <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
-                      {review.userId.slice(0, 8)}…
-                    </span>
+                    {review.userId && (
+                      <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
+                        {review.userId.slice(0, 8)}…
+                      </span>
+                    )}
                   </div>
-                  <RailRow label="Estado del caso">{statusPill && <StatusPill pill={statusPill} dot />}</RailRow>
+                  <RailRow label="Estado de la verificación">{statusPill && <StatusPill pill={statusPill} dot />}</RailRow>
                   <RailRow label="Qué marcó Didit">
                     {review.reason ?? <span className="text-muted-foreground">Sin motivo legible</span>}
                   </RailRow>
@@ -223,10 +230,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   {review.expirationDate && (
                     <RailRow label="Vencimiento del documento">{formatDate(review.expirationDate)}</RailRow>
                   )}
-                  <RailRow label="Email">{review.email}</RailRow>
-                  <RailRow label="Teléfono">
-                    <span className="font-mono text-xs">{formatPhone(review.phone)}</span>
-                  </RailRow>
+                  {review.email && <RailRow label="Email">{review.email}</RailRow>}
+                  {review.phone && (
+                    <RailRow label="Teléfono">
+                      <span className="font-mono text-xs">{formatPhone(review.phone)}</span>
+                    </RailRow>
+                  )}
+                  {review.userId && (
                   <div className="py-3">
                     <Link
                       href={`/users/${review.userId}`}
@@ -235,6 +245,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                       Ver la ficha de usuario
                     </Link>
                   </div>
+                  )}
                 </section>
                 {review.decidable && (
                   <p className="px-1 text-xs leading-relaxed text-muted-foreground">
