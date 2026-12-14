@@ -408,9 +408,14 @@ export function createAdminUsersService(deps: AdminUsersServiceDeps) {
       if (ids.length === 0) return [];
       const rows = await db.user.findMany({
         where: { id: { in: ids } },
-        select: { id: true, firstName: true, lastName: true, roles: { select: { role: true } } },
+        select: { id: true, firstName: true, lastName: true, photoUrl: true, roles: { select: { role: true } } },
       });
-      return rows.map((row) => ({ id: row.id, fullName: fullName(row), roles: row.roles.map((grant) => grant.role) }));
+      return rows.map((row) => ({
+        id: row.id,
+        fullName: fullName(row),
+        roles: row.roles.map((grant) => grant.role),
+        photoUrl: row.photoUrl,
+      }));
     },
 
     /** No bloquea el login: para impedir que vuelva a entrar está la sanción (MOVO-36). */

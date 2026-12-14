@@ -365,7 +365,11 @@ export function ContextPanel({
         aria-label="Perfil"
       >
         <div className="flex w-full items-start justify-between">
-          <UserAvatar name={conversation.user.fullName} size={52} />
+          <UserAvatar
+            name={conversation.user.fullName}
+            photoUrl={conversation.user.photoUrl}
+            size={52}
+          />
           {onClose && (
             <button
               type="button"

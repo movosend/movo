@@ -204,7 +204,12 @@ describe("conversación", () => {
     setup(
       conversation({
         unread: 0,
-        user: { id: "me", fullName: "Tomás Ferreyra", role: "sender" },
+        user: {
+          id: "me",
+          fullName: "Tomás Ferreyra",
+          role: "sender",
+          photoUrl: null,
+        },
       })
     )
     expect(screen.getByText(/Esta consulta es tuya/)).toBeTruthy()

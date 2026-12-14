@@ -31,8 +31,13 @@ const rowProperties = {
   code: { type: "string" },
   user: {
     type: "object",
-    required: ["id", "fullName", "role"],
-    properties: { id: { type: "string" }, fullName: { type: "string" }, role: { type: "string", enum: ["sender", "carrier", "receiver"] } },
+    required: ["id", "fullName", "role", "photoUrl"],
+    properties: {
+      id: { type: "string" },
+      fullName: { type: "string" },
+      role: { type: "string", enum: ["sender", "carrier", "receiver"] },
+      photoUrl: { type: ["string", "null"] },
+    },
   },
   topic,
   priority,

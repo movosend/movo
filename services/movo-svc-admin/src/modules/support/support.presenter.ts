@@ -15,6 +15,8 @@ import {
 export interface NameDirectory {
   nameOf(id: string, fallback?: string | null): string;
   rolesOf(id: string): string[];
+  /** Foto de perfil del usuario, `null` si no tiene o no se resolvió. */
+  photoOf(id: string): string | null;
 }
 
 /** Rol que muestra la bandeja: transportista si la cuenta tiene ese rol; si no, emisor (receptor no es un rol de cuenta). */
@@ -41,7 +43,12 @@ export function toRow(row: SupportInternalRow, names: NameDirectory): SupportCon
   return {
     id: row.id,
     code: row.code,
-    user: { id: row.userId, fullName: names.nameOf(row.userId), role: supportUserRole(names.rolesOf(row.userId)) },
+    user: {
+      id: row.userId,
+      fullName: names.nameOf(row.userId),
+      role: supportUserRole(names.rolesOf(row.userId)),
+      photoUrl: names.photoOf(row.userId),
+    },
     topic: row.topic,
     priority: row.priority,
     status: row.status,

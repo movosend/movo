@@ -104,7 +104,11 @@ export function ThreadHeader({
   return (
     <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-b bg-card px-5 py-2.5">
       <FadeWidth show={showIdentity} gap="mr-[-12px]">
-        <UserAvatar name={conversation.user.fullName} size={36} />
+        <UserAvatar
+          name={conversation.user.fullName}
+          photoUrl={conversation.user.photoUrl}
+          size={36}
+        />
       </FadeWidth>
       <div className="flex min-w-[180px] flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">

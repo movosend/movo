@@ -248,8 +248,13 @@ export const adminUsersSchemas = {
             type: "array",
             items: {
               type: "object",
-              required: ["id", "fullName", "roles"],
-              properties: { id: { type: "string" }, fullName: { type: "string" }, roles: { type: "array", items: { type: "string" } } },
+              required: ["id", "fullName", "roles", "photoUrl"],
+              properties: {
+                id: { type: "string" },
+                fullName: { type: "string" },
+                roles: { type: "array", items: { type: "string" } },
+                photoUrl: { type: ["string", "null"] },
+              },
             },
           },
         },

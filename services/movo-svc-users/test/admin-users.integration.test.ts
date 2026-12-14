@@ -292,7 +292,14 @@ describe("Búsqueda, ficha y acciones de soporte del panel (MOVO-294)", () => {
     it("POST /names resuelve los nombres que existen, con los roles de la cuenta (MOVO-322)", async () => {
       const user = await createUser({ firstName: "Pedro", lastName: "Yorlano" });
       const res = await app.inject({ method: "POST", url: "/internal/admin/users/names", payload: { ids: [user.id, randomUUID()] } });
-      expect(JSON.parse(res.body)).toEqual({ users: [{ id: user.id, fullName: "Pedro Yorlano", roles: ["sender"] }] });
+      expect(JSON.parse(res.body)).toEqual({ users: [{ id: user.id, fullName: "Pedro Yorlano", roles: ["sender"], photoUrl: null }] });
+    });
+
+    it("POST /names trae la foto de perfil (la bandeja de soporte dibuja al usuario con avatar)", async () => {
+      const user = await createUser({ firstName: "Alena", lastName: "Ariza" });
+      await app.db.user.update({ where: { id: user.id }, data: { photoUrl: "https://cdn.movo.test/alena.jpg" } });
+      const res = await app.inject({ method: "POST", url: "/internal/admin/users/names", payload: { ids: [user.id] } });
+      expect(JSON.parse(res.body).users[0].photoUrl).toBe("https://cdn.movo.test/alena.jpg");
     });
   });
 

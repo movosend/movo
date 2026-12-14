@@ -251,6 +251,8 @@ disputado, vía `GET /internal/admin/disputes/:id/parties`).
   abierta, no `$`), los contadores de cada admin van en paralelo con tope de 2 s y un fallo al repartir una tanda se loguea aparte
   (`support_ws_dispatch_failed`) sin la espera de un error de Redis. Header y parseo del subprotocolo en `@movo/shared`, los mismos del gateway.
 - Pendiente: cargar las dos env vars por ambiente y probarlo contra un deploy real (ver el `CLAUDE.md` raíz).
+- La fila y la consulta traen `user.photoUrl` (foto de perfil, DD-016) de `POST /internal/admin/users/names`; un `svc-users` que todavía no
+  la manda da `null` y el panel muestra las iniciales.
 
 ### MOVO-342 — Base de reportes: CSV, bitácora ampliada y home (ADR-025, DD-058)
 

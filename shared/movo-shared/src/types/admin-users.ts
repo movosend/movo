@@ -438,6 +438,8 @@ export interface AdminUserLedgerRowPage extends Omit<AdminUserLedger, "items"> {
 /** MOVO-322: `POST /internal/admin/users/names` también devuelve los roles de la cuenta. */
 export interface AdminUserNameRef extends AdminUserRef {
   roles: string[];
+  /** Foto de perfil (URL pública, DD-016): la bandeja de soporte dibuja al usuario con avatar. */
+  photoUrl: string | null;
 }
 
 export interface AdminUserNames {

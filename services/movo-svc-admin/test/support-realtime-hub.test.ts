@@ -7,7 +7,7 @@ import { createSupportRealtimeHub } from "../src/modules/support/support-realtim
 import { NameDirectory } from "../src/modules/support/support.presenter";
 
 const COUNTS: SupportCounts = { byStatus: { open: 1, awaiting_user: 0, resolved: 0 }, byOwner: { all: 1, mine: 0, none: 1 }, unreadTotal: 1 };
-const NAMES: NameDirectory = { nameOf: () => "Ana", rolesOf: () => [] };
+const NAMES: NameDirectory = { nameOf: () => "Ana", rolesOf: () => [], photoOf: () => null };
 
 const UPDATED: SupportStreamEvent = {
   type: "conversation_updated",

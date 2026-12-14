@@ -108,7 +108,11 @@ function Row({
         selected && "bg-muted hover:bg-muted"
       )}
     >
-      <UserAvatar name={row.user.fullName} size={36} />
+      <UserAvatar
+        name={row.user.fullName}
+        photoUrl={row.user.photoUrl}
+        size={36}
+      />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex items-center gap-2">
           {isUrgent(row.priority) && (

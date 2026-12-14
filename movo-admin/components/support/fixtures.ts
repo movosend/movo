@@ -14,6 +14,7 @@ export const row = (
     id: "u1111111-1111-4111-8111-111111111111",
     fullName: "Carolina Sánchez",
     role: "receiver",
+    photoUrl: null,
   },
   topic: "shipment",
   priority: "urgent",

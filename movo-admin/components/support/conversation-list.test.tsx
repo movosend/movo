@@ -189,7 +189,12 @@ describe("lista de consultas", () => {
       items: [
         row({
           id: "c3333333-3333-4333-8333-333333333333",
-          user: { id: "u2", fullName: "Diego Fernández", role: "carrier" },
+          user: {
+            id: "u2",
+            fullName: "Diego Fernández",
+            role: "carrier",
+            photoUrl: null,
+          },
         }),
       ],
       nextCursor: null,

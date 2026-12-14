@@ -482,7 +482,9 @@ export function createFakeUsersClient(
     },
     async getUserNames(ids) {
       if (data.down || data.namesDown) throw usersDown();
-      return profiles.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, fullName: p.fullName, roles: (p.roles ?? []).map((r) => r.role) }));
+      return profiles
+        .filter((p) => ids.includes(p.id))
+        .map((p) => ({ id: p.id, fullName: p.fullName, roles: (p.roles ?? []).map((r) => r.role), photoUrl: p.photoUrl ?? null }));
     },
     async requestStepUp(adminId, body) {
       if (data.down) throw usersDown();

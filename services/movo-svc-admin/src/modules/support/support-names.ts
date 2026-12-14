@@ -10,7 +10,7 @@ import { NameDirectory } from "./support.presenter";
 export function createNameResolver(app: FastifyInstance) {
   return async function directory(ids: string[], ctx: RequestContext): Promise<NameDirectory> {
     const unique = [...new Set(ids)];
-    let found: Array<{ id: string; fullName: string; roles: string[] }> = [];
+    let found: Array<{ id: string; fullName: string; roles: string[]; photoUrl: string | null }> = [];
     if (unique.length > 0) {
       try {
         found = await app.usersClient.getUserNames(unique, ctx);
@@ -22,6 +22,7 @@ export function createNameResolver(app: FastifyInstance) {
     return {
       nameOf: (id, fallback) => byId.get(id)?.fullName ?? (fallback || UNKNOWN_USER_NAME),
       rolesOf: (id) => byId.get(id)?.roles ?? [],
+      photoOf: (id) => byId.get(id)?.photoUrl ?? null,
     };
   };
 }
