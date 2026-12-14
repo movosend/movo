@@ -29,7 +29,8 @@ async function tryEvidence(
   try {
     const evidence = await getKycEvidence(sessionId)
     // El navegador las pide recién cuando se pinta la sección: así ya están bajando (`warm` no repite una en curso).
-    warmKycPhotos(Object.values(evidence.images))
+    warmKycPhotos(Object.values(evidence.images), "card")
+    warmKycPhotos([evidence.images.selfie], "avatar")
     return { ok: true, evidence }
   } catch (error) {
     return { ok: false, error }

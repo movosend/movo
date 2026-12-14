@@ -1,77 +1,95 @@
 import "server-only"
 import sharp from "sharp"
-import { isDiditPhoto, KYC_PHOTO_WIDTHS } from "@/lib/kyc/photo"
+import { isDiditPhoto, KYC_PHOTO_WIDTHS, type KycPhotoSize } from "@/lib/kyc/photo"
 
 /**
  * Versiones achicadas de las fotos de Didit (ver `lib/kyc/photo.ts`). Quedan **solo en memoria de este proceso** y menos de lo
  * que dura el link firmado (60 min): no se escriben en disco ni salen del panel, mismo criterio que el resto de la evidencia
  * (AC9 de MOVO-72). La clave es el objeto (host + ruta) sin la firma: Didit firma de nuevo el link en cada pedido.
  *
- * Bajar el original es lo lento (~300 KB desde el bucket de Didit, varios segundos): se baja una vez y se generan todos los
- * anchos juntos, así la foto del listado ya sirve para la cabecera y las secciones del caso.
+ * Didit no ofrece miniaturas ni un parámetro de tamaño: solo el original (~2250×3000 px, ~300 KB) desde un bucket lento. Se
+ * baja una vez y se guarda el original; cada ancho se genera recién cuando se pide y queda cacheado. Así una miniatura no
+ * espera a que se codifique la versión de 1400 px (la más cara), que solo se arma si alguien amplía la foto.
  */
 const TTL_MS = 50 * 60 * 1000
 const MAX_PHOTOS = 150
 const FETCH_TIMEOUT_MS = 15_000
-const WIDTHS = Object.values(KYC_PHOTO_WIDTHS)
 
-type Sizes = Map<number, Uint8Array>
-type Entry = { sizes: Sizes; expiresAt: number }
-const store = globalThis as unknown as {
-  __movoKycPhotos?: Map<string, Entry>
-  __movoKycPhotosInflight?: Map<string, Promise<Sizes>>
+/**
+ * Calidad y esfuerzo de webp por ancho: las chicas priorizan velocidad (a ese tamaño no se nota la diferencia), la ampliada
+ * conserva el detalle para leer el documento.
+ */
+const ENCODE: Record<number, { quality: number; effort: number }> = {
+  [KYC_PHOTO_WIDTHS.thumb]: { quality: 70, effort: 1 },
+  [KYC_PHOTO_WIDTHS.avatar]: { quality: 72, effort: 1 },
+  [KYC_PHOTO_WIDTHS.card]: { quality: 76, effort: 2 },
+  [KYC_PHOTO_WIDTHS.full]: { quality: 80, effort: 3 },
 }
-const cache = (store.__movoKycPhotos ??= new Map())
-/** Bajadas en curso: el mismo objeto pedido varias veces a la vez se baja una sola. */
-const inflight = (store.__movoKycPhotosInflight ??= new Map())
+
+type Entry = {
+  original: Promise<Buffer>
+  sizes: Map<number, Promise<Uint8Array>>
+  expiresAt: number
+}
+const store = globalThis as unknown as { __movoKycPhotoCache?: Map<string, Entry> }
+const cache = (store.__movoKycPhotoCache ??= new Map())
 
 const keyOf = (src: string) => {
   const { hostname, pathname } = new URL(src)
   return `${hostname}${pathname}`
 }
 
-function remember(key: string, sizes: Sizes) {
-  const now = Date.now()
-  for (const [k, entry] of cache) if (entry.expiresAt <= now) cache.delete(k)
-  // Map conserva el orden de inserción: se descarta la más vieja.
-  while (cache.size >= MAX_PHOTOS)
-    cache.delete(cache.keys().next().value as string)
-  cache.set(key, { sizes, expiresAt: now + TTL_MS })
-}
-
-async function download(src: string): Promise<Sizes> {
+async function download(src: string): Promise<Buffer> {
   const response = await fetch(src, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     cache: "no-store",
   })
   if (!response.ok) throw new Error(`didit ${response.status}`)
-  // `rotate()` respeta la orientación EXIF de la cámara.
-  const original = sharp(Buffer.from(await response.arrayBuffer())).rotate()
-  const outputs = await Promise.all(
-    WIDTHS.map((width) =>
-      original
-        .clone()
-        .resize({ width, withoutEnlargement: true })
-        .webp({ quality: 78 })
-        .toBuffer()
-    )
-  )
-  return new Map(WIDTHS.map((width, i) => [width, new Uint8Array(outputs[i]!)]))
+  return Buffer.from(await response.arrayBuffer())
 }
 
-function load(src: string): Promise<Sizes> {
+async function resize(original: Buffer, width: number): Promise<Uint8Array> {
+  const { quality, effort } = ENCODE[width] ?? { quality: 78, effort: 2 }
+  // `rotate()` respeta la orientación EXIF de la cámara. Con `resize` en el mismo pipeline, sharp decodifica el JPEG ya
+  // reducido (shrink-on-load), que es lo que hace rápidos los anchos chicos.
+  const out = await sharp(original)
+    .rotate()
+    .resize({ width, withoutEnlargement: true })
+    .webp({ quality, effort })
+    .toBuffer()
+  return new Uint8Array(out)
+}
+
+/** La entrada de la foto, con la bajada del original en curso o terminada. La misma foto pedida varias veces se baja una vez. */
+function entryOf(src: string): Entry {
   const key = keyOf(src)
+  const now = Date.now()
   const hit = cache.get(key)
-  if (hit && hit.expiresAt > Date.now()) return Promise.resolve(hit.sizes)
-  let pending = inflight.get(key)
+  if (hit && hit.expiresAt > now) return hit
+  for (const [k, entry] of cache) if (entry.expiresAt <= now) cache.delete(k)
+  // Map conserva el orden de inserción: se descarta la más vieja.
+  while (cache.size >= MAX_PHOTOS)
+    cache.delete(cache.keys().next().value as string)
+  const entry: Entry = {
+    original: download(src),
+    sizes: new Map(),
+    expiresAt: now + TTL_MS,
+  }
+  // Una bajada fallida (link vencido, Didit caído) no queda cacheada: el próximo pedido reintenta.
+  entry.original.catch(() => {
+    if (cache.get(key) === entry) cache.delete(key)
+  })
+  cache.set(key, entry)
+  return entry
+}
+
+function sizeOf(src: string, width: number): Promise<Uint8Array> {
+  const entry = entryOf(src)
+  let pending = entry.sizes.get(width)
   if (!pending) {
-    pending = download(src)
-      .then((sizes) => {
-        remember(key, sizes)
-        return sizes
-      })
-      .finally(() => inflight.delete(key))
-    inflight.set(key, pending)
+    pending = entry.original.then((original) => resize(original, width))
+    pending.catch(() => entry.sizes.delete(width))
+    entry.sizes.set(width, pending)
   }
   return pending
 }
@@ -81,14 +99,20 @@ export async function kycPhotoBytes(
   src: string,
   width: number
 ): Promise<Uint8Array> {
-  const sizes = await load(src)
-  const bytes = sizes.get(width)
-  if (!bytes) throw new Error("ancho no soportado")
-  return bytes
+  if (!Object.values(KYC_PHOTO_WIDTHS).includes(width as never))
+    throw new Error("ancho no soportado")
+  return sizeOf(src, width)
 }
 
-/** Empieza a bajar estas fotos sin esperarlas: cuando el navegador las pida, ya están (o están en camino). */
-export function warmKycPhotos(urls: (string | null | undefined)[]): void {
+/**
+ * Empieza a bajar estas fotos (y a generar el tamaño en que se van a mostrar) sin esperarlas: cuando el navegador las pida,
+ * ya están o están en camino.
+ */
+export function warmKycPhotos(
+  urls: (string | null | undefined)[],
+  size: KycPhotoSize = "thumb"
+): void {
   for (const url of urls)
-    if (url && isDiditPhoto(url)) load(url).catch(() => {})
+    if (url && isDiditPhoto(url))
+      sizeOf(url, KYC_PHOTO_WIDTHS[size]).catch(() => {})
 }
