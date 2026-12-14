@@ -77,6 +77,8 @@ export async function decideKyc(
     })
     revalidatePath("/kyc")
     revalidatePath(`/kyc/${sessionId}`)
+    // También se decide desde la ficha del usuario.
+    if (data.userId) revalidatePath(`/users/${data.userId}`)
     return { ok: true, data }
   } catch (error) {
     // Un 5xx puede haber aplicado la decisión (salvo el rechazo de Didit): se refresca igual la cola.

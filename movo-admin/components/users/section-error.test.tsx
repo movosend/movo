@@ -11,9 +11,15 @@ vi.mock("@/lib/users/load", () => ({
 }))
 
 vi.mock("@/lib/kyc/api", () => ({
-  getDiditStatus: async (userId: string) => ({ userId, personStatus: "in_review" }),
+  getDiditStatus: async (userId: string) => ({
+    userId,
+    personStatus: "in_review",
+  }),
 }))
-vi.mock("@/app/users/[id]/didit-actions", () => ({ setDiditPersonStatus: vi.fn() }))
+vi.mock("@/app/users/[id]/didit-actions", () => ({
+  setDiditPersonStatus: vi.fn(),
+}))
+vi.mock("@/app/kyc/actions", () => ({ decideKyc: vi.fn() }))
 
 import { FichaProvider } from "./ficha-status"
 import { KycSection } from "./sections/kyc-section"
@@ -43,7 +49,12 @@ describe("una sección con error", () => {
             },
           }
     )
-    const kyc = await KycSection({ id: ID, isCarrier: true, fullName: "Pablo", isSelf: false })
+    const kyc = await KycSection({
+      id: ID,
+      isCarrier: true,
+      fullName: "Pablo",
+      isSelf: false,
+    })
     const vehicle = await VehicleSection({ id: ID, isCarrier: true })
     render(
       <FichaProvider>
@@ -64,7 +75,12 @@ describe("una sección con error", () => {
 
   it("Reintentar vuelve a pedir la página", async () => {
     load.loadSection.mockResolvedValue({ ok: false, status: 503 })
-    const kyc = await KycSection({ id: ID, isCarrier: false, fullName: "Pablo", isSelf: false })
+    const kyc = await KycSection({
+      id: ID,
+      isCarrier: false,
+      fullName: "Pablo",
+      isSelf: false,
+    })
     render(<FichaProvider>{kyc}</FichaProvider>)
     fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }))
     expect(nav.refresh).toHaveBeenCalledTimes(1)
@@ -78,5 +94,48 @@ describe("una sección con error", () => {
     expect(screen.getByText("No es transportista.")).toBeInTheDocument()
     rerender(<FichaProvider>{carrier}</FichaProvider>)
     expect(screen.getByText(/no cargó la ficha/)).toBeInTheDocument()
+  })
+
+  it("la verificación de identidad se aprueba o rechaza desde la ficha, como en /kyc", async () => {
+    load.loadSection.mockResolvedValue({
+      ok: true,
+      data: {
+        identity: {
+          status: "rejected",
+          lastSessionId: "0bf071dd-4755-460e-96e5-f1a5ae133f2f",
+          attempts: [
+            {
+              status: "rejected",
+              requestedAt: "2026-08-21T19:09:03.712Z",
+              reason: null,
+            },
+          ],
+        },
+        license: { status: "not_started", lastSessionId: null, attempts: [] },
+        mercadoPago: null,
+      },
+    })
+    const other = await KycSection({
+      id: ID,
+      isCarrier: true,
+      fullName: "Pauli Yorlano",
+      isSelf: false,
+    })
+    const { rerender } = render(<FichaProvider>{other}</FichaProvider>)
+    // Rechazada: solo se puede aprobar. La licencia sin iniciar no tiene nada que decidir.
+    expect(screen.getAllByRole("button", { name: /^Aprobar/ })).toHaveLength(1)
+    expect(screen.queryByRole("button", { name: /^Rechazar/ })).toBeNull()
+    expect(
+      screen.getByRole("button", { name: /Bloquear verificaciones/ })
+    ).toBeInTheDocument()
+
+    const self = await KycSection({
+      id: ID,
+      isCarrier: true,
+      fullName: "Pauli Yorlano",
+      isSelf: true,
+    })
+    rerender(<FichaProvider>{self}</FichaProvider>)
+    expect(screen.queryByRole("button", { name: /^Aprobar/ })).toBeNull()
   })
 })
