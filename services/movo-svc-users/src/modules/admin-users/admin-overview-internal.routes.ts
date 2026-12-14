@@ -7,6 +7,8 @@ import {
   OverviewUserReportsExtra,
   toArgentinaCalendarDateString,
 } from "@movo/shared";
+import { createDiditClient, createDiditSessionReader, DiditSessionReader } from "../../adapters/didit-client";
+import { createKycReviewService } from "../kyc/kyc-review.service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -23,8 +25,41 @@ const reportedBody = {
  * MOVO-342 (ADR-025, DD-058): bandejas de la home del panel que viven en este servicio y el reportado de un reporte para
  * la bitácora. Internas (no se declaran en el gateway), las consume `svc-admin`. El plazo lo agrega `svc-admin`.
  */
-export default async function adminOverviewInternalRoutes(app: FastifyInstance, _opts: FastifyPluginOptions) {
+export interface AdminOverviewInternalRoutesOptions extends FastifyPluginOptions {
+  /** Override solo para tests, mismo criterio que `KycReviewInternalRoutesOptions`. `null` fuerza la cuenta desde la base. */
+  diditReader?: DiditSessionReader | null;
+}
+
+/** Tope del listado de Didit para la bandeja: se pagina en memoria, así que alcanza con un número que no se llegue a tocar. */
+const DIDIT_OVERVIEW_PAGE_SIZE = 10_000;
+
+export default async function adminOverviewInternalRoutes(app: FastifyInstance, opts: AdminOverviewInternalRoutesOptions) {
+  const diditReader = opts.diditReader !== undefined ? opts.diditReader : createDiditSessionReader(app.config);
+  const kycReviews = diditReader ? createKycReviewService(app.db, createDiditClient(app.config), diditReader) : null;
+
   app.get("/admin/overview/kyc", { schema: { hide: true } }, async (): Promise<OverviewInboxSource<OverviewKycExtra>> => {
+    // Con una aplicación de Didit para el panel (`DIDIT_LIVE_API_KEY`), `/kyc` lista de Didit y no de la base: la bandeja
+    // cuenta lo mismo que su pestaña "En revisión", así el número y la pantalla a la que lleva coinciden. Didit no deja
+    // reconstruir "ayer", así que va `null`.
+    if (kycReviews) {
+      const { items } = await kycReviews.list({ q: "", status: "manual_review", page: 1, pageSize: DIDIT_OVERVIEW_PAGE_SIZE });
+      const countOf = (type: string) => items.filter((row) => row.verificationType === type).length;
+      const oldest = items.reduce<string | null>(
+        (min, row) => (!min || new Date(row.requestedAt) < new Date(min) ? row.requestedAt : min),
+        null
+      );
+      return {
+        count: items.length,
+        carriers: countOf("license"),
+        senders: countOf("identity"),
+        oldestAt: oldest ? new Date(oldest).toISOString() : null,
+        yesterdayCount: null,
+        breakdown: (["identity", "license"] as const)
+          .map((key): OverviewBreakdownRow => ({ key, count: countOf(key) }))
+          .filter((row) => row.count > 0)
+          .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
+      };
+    }
     const yesterday = new Date(Date.now() - DAY_MS);
     // El último intento de cada verificación de cada cuenta viva: un reintento reemplaza al anterior, así una sesión
     // abandonada no se cuenta dos veces. "Ayer" toma los que ya estaban pedidos y sin resolver a esa hora.

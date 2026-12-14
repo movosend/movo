@@ -17,7 +17,8 @@ describe("home del panel (Postgres) — MOVO-342", () => {
     process.env.JWT_SECRET = "test-secret";
     process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://movo:movo@localhost:5432/movo";
     process.env.REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
-    app = buildApp();
+    // Sin lector de Didit: la bandeja de KYC cuenta desde la base (con lector, ver `kyc.review-didit.integration.test.ts`).
+    app = buildApp({ diditReader: null });
     await app.ready();
     repo = createUserRepository(app.db);
   });

@@ -696,8 +696,8 @@ function overviewData(): AdminOverviewData {
       overSla: true,
       yesterdayCount: 13,
       breakdown: [
-        { key: "selfie_doubtful", count: 4 },
-        { key: "document_expired", count: 2 },
+        { key: "license", count: 11 },
+        { key: "identity", count: 7 },
       ],
     },
     userReports: {

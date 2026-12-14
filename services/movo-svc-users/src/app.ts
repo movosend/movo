@@ -240,7 +240,10 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   };
   app.register(adminUsersInternalRoutes, adminUsersInternalRouteOpts);
   // MOVO-342: bandejas de la home del panel (KYC, reportes, sanciones) para svc-admin.
-  app.register(adminOverviewInternalRoutes, { prefix: "/internal" });
+  app.register(adminOverviewInternalRoutes, {
+    prefix: "/internal",
+    ...(opts.diditReader !== undefined ? { diditReader: opts.diditReader } : {}),
+  });
 
   // MOVO-296: sanciones de cuenta (suspender, inhabilitar, levantar, historial) para svc-admin.
   const sanctionsInternalRouteOpts: SanctionsInternalRoutesOptions = {

@@ -82,6 +82,32 @@ describe("Listado de KYC del panel leído de Didit", () => {
 
   const list = (query = "") => app.inject({ method: "GET", url: `/internal/admin/kyc/reviews${query}` });
 
+  it("la bandeja de KYC de la home cuenta lo que está en revisión en Didit, no lo de la base", async () => {
+    const lucas = randomUUID();
+    const pedro = randomUUID();
+    sessions = [
+      session({ vendorData: lucas, rawStatus: "In Review", documentType: "Driver's License", createdAt: "2026-10-03T10:00:00.000Z" }),
+      session({ vendorData: lucas, rawStatus: "Approved", createdAt: "2026-10-02T10:00:00.000Z" }),
+      session({ vendorData: pedro, rawStatus: "In Review", createdAt: "2026-10-01T10:00:00.000Z" }),
+      session({ vendorData: randomUUID(), rawStatus: "Approved" }),
+    ];
+
+    const response = await app.inject({ method: "GET", url: "/internal/admin/overview/kyc" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      count: 2,
+      carriers: 1,
+      senders: 1,
+      oldestAt: "2026-10-01T10:00:00.000Z",
+      yesterdayCount: null,
+      breakdown: [
+        { key: "identity", count: 1 },
+        { key: "license", count: 1 },
+      ],
+    });
+  });
+
   it("muestra la última sesión de cada persona y tipo con su estado, sin depender de la base", async () => {
     const lucas = randomUUID();
     sessions = [
