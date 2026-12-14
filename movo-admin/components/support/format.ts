@@ -54,6 +54,17 @@ export function activityLabel(iso: string, now = Date.now()): string {
     : formatShortDate(iso)
 }
 
+/**
+ * "12 min", "26 h", "34 d": cuánto lleva esperando una conversación. Mismos cortes que la antigüedad de las bandejas de la
+ * home (`ageShort`), así "49508 min" no se lee como un número sin escala.
+ */
+export function formatWait(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `${hours} h`
+  return `${Math.floor(hours / 24)} d`
+}
+
 export const firstName = (name: string) => name.split(/\s+/)[0] ?? name
 
 export const isUrgent = (priority: SupportPriority) =>
