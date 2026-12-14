@@ -31,7 +31,7 @@ const reasons = Object.values(DisputeReason);
 const party = {
   type: "object",
   required: ["id", "name"],
-  properties: { id: str, name: nullableStr },
+  properties: { id: str, name: nullableStr, photoUrl: nullableStr },
 };
 
 const row = {

@@ -43,7 +43,11 @@ import type { AdminDisputeResolution } from "@movo/shared/src/types/admin-disput
 import { MOCK_DISPUTES } from "@/lib/disputes/fixtures"
 import { EMPTY_DISPUTE_STATE } from "@/lib/disputes/params"
 import { DisputeFilters } from "./dispute-filters"
-import { DisputeRowLink } from "./dispute-table"
+import {
+  DisputeRowLink,
+  displayPartyName,
+  shortPartyName,
+} from "./dispute-table"
 import { AttributionCard, HandshakeCard } from "./expediente"
 import { NotesCard } from "./notes-card"
 import { ResolveAction, ResolveNotice } from "./resolve-controls"
@@ -126,6 +130,37 @@ describe("DisputeRowLink", () => {
     expect(
       screen.getAllByText(shortAddress(system.pickupAddress)).length
     ).toBeGreaterThan(0)
+  })
+})
+
+describe("partes de la fila", () => {
+  it("acorta el nombre a nombre e inicial del apellido", () => {
+    expect(shortPartyName("Juan cruz Bordino blanche")).toBe("Juan B.")
+    expect(shortPartyName("Lolo")).toBe("Lolo")
+    expect(shortPartyName("lucia vergara")).toBe("Lucia V.")
+    expect(shortPartyName(null)).toBe("Sin nombre")
+  })
+
+  it("muestra los nombres con mayúscula inicial, sin tocar los conectores", () => {
+    expect(displayPartyName("Juan cruz Bordino blanche")).toBe(
+      "Juan Cruz Bordino Blanche"
+    )
+    expect(displayPartyName("lucia vergara")).toBe("Lucia Vergara")
+    expect(displayPartyName("MARÍA DE LOS ÁNGELES ruiz")).toBe(
+      "María de los Ángeles Ruiz"
+    )
+  })
+
+  it("muestra emisor → receptor, el transportista y los nombres completos para lectores de pantalla", () => {
+    const row = MOCK_DISPUTES[0]!.detail
+    render(<DisputeRowLink row={row} href="/disputes/x" now={new Date()} />)
+    const full = `Emisor: ${displayPartyName(row.sender.name)}`
+    expect(screen.getByText(new RegExp(full))).toBeTruthy()
+    expect(screen.getByText(shortPartyName(row.sender.name))).toBeTruthy()
+    if (row.carrier)
+      expect(
+        screen.getByText(`vía ${shortPartyName(row.carrier.name)}`)
+      ).toBeTruthy()
   })
 })
 
