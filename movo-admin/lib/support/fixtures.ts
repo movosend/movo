@@ -188,7 +188,7 @@ export const SEED: FixtureConversation[] = [
       {
         k: "u",
         ago: 10,
-        b: "Hice 3 entregas ayer y no me aparece la plata en Mercado Pago.",
+        b: "Hice 3 entregas ayer y no me aparece el dinero en Mercado Pago.",
       },
       { k: "u", ago: 9, b: "La última fue la MOVO-48162." },
     ],

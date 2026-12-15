@@ -44,7 +44,7 @@ export function disputeFailure(error: unknown): DisputeResult<never> {
       status: error.statusCode,
       paymentFailed: true,
       error:
-        "No se pudo confirmar el movimiento de plata. La resolución quedó guardada y la disputa en «Procesando pago»: reintentá con los mismos datos.",
+        "No se pudo confirmar el movimiento de dinero. La resolución quedó guardada y la disputa en «Procesando pago»: reintentá con los mismos datos.",
     }
   if (error.code === "DISPUTE_PARTIAL_BELOW_MINIMUM") {
     const raw = error.details?.minimumArs

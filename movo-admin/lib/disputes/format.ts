@@ -73,7 +73,7 @@ export const PAYMENT_ACTION_LABEL: Record<DisputePaymentAction, string> = {
   refund_full: "Se reembolsa el total al emisor",
   refund_partial: "Se reembolsa una parte al emisor",
   ledger_credit: "Se acredita al transportista en su cuenta corriente",
-  none: "No se mueve plata",
+  none: "No se mueve dinero",
 }
 
 export const FINAL_STATUS_LABEL: Record<"completed" | "cancelled", string> = {

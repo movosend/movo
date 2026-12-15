@@ -18,13 +18,13 @@ export const RISK: Record<
   },
   high: {
     label: "Riesgo alto",
-    text: "Mueve plata o la custodia del paquete. Revisalo antes de seguir.",
+    text: "Mueve dinero o la custodia del paquete. Revisalo antes de seguir.",
     badge: "bg-warn-soft text-warn-fg",
     box: "bg-warn-soft text-warn-fg",
   },
   critical: {
     label: "Riesgo crítico",
-    text: "Mueve plata de forma irreversible o saltea la verificación entre las partes.",
+    text: "Mueve dinero de forma irreversible o saltea la verificación entre las partes.",
     badge: "bg-danger-soft text-danger-fg",
     box: "bg-danger-soft text-danger-fg",
   },

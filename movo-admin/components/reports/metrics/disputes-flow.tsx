@@ -23,7 +23,7 @@ const STAGE: Record<
   },
   resolved: {
     label: "Resueltas",
-    stuck: "decididas, esperan que se mueva la plata",
+    stuck: "decididas, esperan que se mueva el dinero",
     // La meta del embudo: en lima, con texto de tinta fija.
     fill: "bg-lime text-[#0a0a0b] ring-1 ring-[var(--lime-edge)] ring-inset",
   },
