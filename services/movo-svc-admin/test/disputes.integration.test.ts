@@ -89,6 +89,8 @@ describe("Disputas en el panel (MOVO-337)", () => {
       /** Disputa de sistema (con `attribution`). */
       system?: boolean;
       counts?: AdminDisputeCounts;
+      /** Solo la resolución de nombres y fotos de `svc-users` falla. */
+      namesDown?: boolean;
     } = {},
   ): Promise<Scenario> {
     const adminId = randomUUID();
@@ -154,6 +156,7 @@ describe("Disputas en el panel (MOVO-337)", () => {
         },
       }),
       usersClient: createFakeUsersClient({
+        ...(opts.namesDown ? { namesDown: true } : {}),
         profiles: [
           ...(opts.noAdminProfile ? [] : [{ id: adminId, fullName: "Lucía Admin" } as unknown as AdminUserProfile]),
           ...(opts.senderPhoto
@@ -213,6 +216,21 @@ describe("Disputas en el panel (MOVO-337)", () => {
 
       const detail = (await app.inject({ method: "GET", url: `/admin/disputes/${s.disputeId}`, headers: s.headers })).json();
       expect(detail.sender).toMatchObject({ name: "Ana Emisora", photoUrl: "https://cdn.movo.test/ana.jpg" });
+    });
+
+    it("con svc-users caído el listado y el expediente salen igual, con photoUrl null en cada parte", async () => {
+      const s = await setup({ senderPhoto: "https://cdn.movo.test/ana.jpg", namesDown: true });
+
+      const list = await app.inject({ method: "GET", url: "/admin/disputes", headers: s.headers });
+      expect(list.statusCode).toBe(200);
+      const row = list.json().items[0];
+      expect(row.sender).toMatchObject({ name: "Ana Emisora", photoUrl: null });
+      expect(row.receiver.photoUrl).toBeNull();
+      expect(row.carrier.photoUrl).toBeNull();
+
+      const detail = await app.inject({ method: "GET", url: `/admin/disputes/${s.disputeId}`, headers: s.headers });
+      expect(detail.statusCode).toBe(200);
+      expect(detail.json().sender).toMatchObject({ name: "Ana Emisora", photoUrl: null });
     });
 
     it("el listado reenvía city y sort, y cada fila trae la ciudad del retiro (MOVO-341)", async () => {

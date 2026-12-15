@@ -301,7 +301,7 @@ function updateUserKycStatus(
 export function createKycService(
   db: PrismaClient,
   diditClient: DiditClient,
-  webhookSecret: string | undefined,
+  webhookSecret: string | readonly string[] | undefined,
   logger: FastifyBaseLogger,
   notifications: PushSender
 ) {
@@ -793,7 +793,7 @@ export function createKycService(
       timestampHeader: string | string[] | undefined,
       payload: DiditWebhookPayload
     ): Promise<void> {
-      if (!webhookSecret) {
+      if (!webhookSecret || webhookSecret.length === 0) {
         // No debería poder pasar (createDiditClient ya exige DIDIT_WEBHOOK_SECRET
         // cuando DIDIT_MODE=live) -- red de seguridad para no validar contra un
         // secreto vacío si algún día ese invariante se rompe.

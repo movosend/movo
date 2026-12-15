@@ -96,16 +96,16 @@ describe("una sección con error", () => {
     expect(screen.getByText(/no cargó la ficha/)).toBeInTheDocument()
   })
 
-  it("la verificación de identidad se aprueba o rechaza desde la ficha, como en /kyc", async () => {
+  it("la verificación de identidad en revisión se aprueba o rechaza desde la ficha, como en /kyc", async () => {
     load.loadSection.mockResolvedValue({
       ok: true,
       data: {
         identity: {
-          status: "rejected",
+          status: "manual_review",
           lastSessionId: "0bf071dd-4755-460e-96e5-f1a5ae133f2f",
           attempts: [
             {
-              status: "rejected",
+              status: "manual_review",
               requestedAt: "2026-08-21T19:09:03.712Z",
               reason: null,
             },
@@ -122,9 +122,9 @@ describe("una sección con error", () => {
       isSelf: false,
     })
     const { rerender } = render(<FichaProvider>{other}</FichaProvider>)
-    // Rechazada: solo se puede aprobar. La licencia sin iniciar no tiene nada que decidir.
+    // En revisión: se aprueba o se rechaza. La licencia sin iniciar no tiene nada que decidir.
     expect(screen.getAllByRole("button", { name: /^Aprobar/ })).toHaveLength(1)
-    expect(screen.queryByRole("button", { name: /^Rechazar/ })).toBeNull()
+    expect(screen.getAllByRole("button", { name: /^Rechazar/ })).toHaveLength(1)
     expect(
       screen.getByRole("button", { name: /Bloquear verificaciones/ })
     ).toBeInTheDocument()
@@ -137,5 +137,27 @@ describe("una sección con error", () => {
     })
     rerender(<FichaProvider>{self}</FichaProvider>)
     expect(screen.queryByRole("button", { name: /^Aprobar/ })).toBeNull()
+  })
+
+  it("una verificación ya aprobada o rechazada no se decide desde la ficha (el webhook no cambiaría la cuenta)", async () => {
+    for (const status of ["approved", "rejected"] as const) {
+      load.loadSection.mockResolvedValue({
+        ok: true,
+        data: {
+          identity: {
+            status,
+            lastSessionId: "0bf071dd-4755-460e-96e5-f1a5ae133f2f",
+            attempts: [{ status, requestedAt: "2026-08-21T19:09:03.712Z", reason: null }],
+          },
+          license: { status: "not_started", lastSessionId: null, attempts: [] },
+          mercadoPago: null,
+        },
+      })
+      const section = await KycSection({ id: ID, isCarrier: true, fullName: "Pauli Yorlano", isSelf: false })
+      const { unmount } = render(<FichaProvider>{section}</FichaProvider>)
+      expect(screen.queryByRole("button", { name: /^Aprobar/ })).toBeNull()
+      expect(screen.queryByRole("button", { name: /^Rechazar/ })).toBeNull()
+      unmount()
+    }
   })
 })

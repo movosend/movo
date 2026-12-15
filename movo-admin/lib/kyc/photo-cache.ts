@@ -10,9 +10,14 @@ import { isDiditPhoto, KYC_PHOTO_WIDTHS, type KycPhotoSize } from "@/lib/kyc/pho
  * Didit no ofrece miniaturas ni un parámetro de tamaño: solo el original (~2250×3000 px, ~300 KB) desde un bucket lento. Se
  * baja una vez y se guarda el original; cada ancho se genera recién cuando se pide y queda cacheado. Así una miniatura no
  * espera a que se codifique la versión de 1400 px (la más cara), que solo se arma si alguien amplía la foto.
+ *
+ * Memoria: el original (~300 KB) solo se retiene unos minutos, lo que dura revisar un caso; los anchos ya generados (unos
+ * KB cada uno) quedan hasta el TTL. Si después se pide un ancho nuevo, se vuelve a bajar el original. En Vercel cada
+ * instancia tiene su caché, así que el tope se mantiene bajo.
  */
 const TTL_MS = 50 * 60 * 1000
-const MAX_PHOTOS = 150
+const ORIGINAL_TTL_MS = 10 * 60 * 1000
+const MAX_PHOTOS = 60
 const FETCH_TIMEOUT_MS = 15_000
 
 /**
@@ -27,7 +32,9 @@ const ENCODE: Record<number, { quality: number; effort: number }> = {
 }
 
 type Entry = {
-  original: Promise<Buffer>
+  /** `null` una vez descartado (ver `ORIGINAL_TTL_MS`). */
+  original: Promise<Buffer> | null
+  originalExpiresAt: number
   sizes: Map<number, Promise<Uint8Array>>
   expiresAt: number
 }
@@ -71,27 +78,49 @@ function entryOf(src: string): Entry {
   while (cache.size >= MAX_PHOTOS)
     cache.delete(cache.keys().next().value as string)
   const entry: Entry = {
-    original: download(src),
+    original: null,
+    originalExpiresAt: 0,
     sizes: new Map(),
     expiresAt: now + TTL_MS,
   }
-  // Una bajada fallida (link vencido, Didit caído) no queda cacheada: el próximo pedido reintenta.
-  entry.original.catch(() => {
-    if (cache.get(key) === entry) cache.delete(key)
-  })
   cache.set(key, entry)
   return entry
+}
+
+/** El original de la entrada: el retenido si sigue vigente, o una bajada nueva. */
+function originalOf(src: string, entry: Entry): Promise<Buffer> {
+  const now = Date.now()
+  if (entry.original && entry.originalExpiresAt > now) return entry.original
+  const original = download(src)
+  entry.original = original
+  entry.originalExpiresAt = now + ORIGINAL_TTL_MS
+  // Una bajada fallida (link vencido, Didit caído) no queda guardada: el próximo pedido reintenta.
+  original.catch(() => {
+    if (entry.original === original) entry.original = null
+  })
+  return original
 }
 
 function sizeOf(src: string, width: number): Promise<Uint8Array> {
   const entry = entryOf(src)
   let pending = entry.sizes.get(width)
   if (!pending) {
-    pending = entry.original.then((original) => resize(original, width))
-    pending.catch(() => entry.sizes.delete(width))
-    entry.sizes.set(width, pending)
+    const created = originalOf(src, entry).then((original) => resize(original, width))
+    // Solo se borra si sigue siendo la misma promesa: un reintento concurrente ya pudo reemplazarla.
+    created.catch(() => {
+      if (entry.sizes.get(width) === created) entry.sizes.delete(width)
+    })
+    entry.sizes.set(width, created)
+    pending = created
   }
   return pending
+}
+
+/** Descarta los originales vencidos, que son lo que más memoria ocupa. */
+function dropStaleOriginals(): void {
+  const now = Date.now()
+  for (const entry of cache.values())
+    if (entry.original && entry.originalExpiresAt <= now) entry.original = null
 }
 
 /** La foto en ese ancho. Tira si el link venció o Didit no responde. */
@@ -101,6 +130,7 @@ export async function kycPhotoBytes(
 ): Promise<Uint8Array> {
   if (!Object.values(KYC_PHOTO_WIDTHS).includes(width as never))
     throw new Error("ancho no soportado")
+  dropStaleOriginals()
   return sizeOf(src, width)
 }
 

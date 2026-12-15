@@ -229,7 +229,8 @@ disputado, vía `GET /internal/admin/disputes/:id/parties`).
   "Abiertas por defecto" tampoco: el panel pasa `status=open`.
 - Pendiente: plazo del descargo (para mostrar "días abierta" como atraso) y verificar que `movo-admin` (MOVO-343) consuma el contrato.
 - `GET /admin/disputes` y `GET /admin/disputes/:id` suman `photoUrl` a cada parte con `getUserNames` (best-effort: si `svc-users` no
-  responde, salen sin foto y el panel muestra iniciales). `svc-shipments` no tiene las fotos.
+  responde, salen con `photoUrl: null` y el panel muestra iniciales). `svc-shipments` no tiene las fotos. Las fotos se guardan 5 min por
+  id en memoria (`withPartyPhotos`), así el listado no le pega a `svc-users` en cada página (review de PR #359).
 
 ### MOVO-322 — Bandeja de soporte: `/admin/support/*`
 

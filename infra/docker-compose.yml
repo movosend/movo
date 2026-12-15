@@ -105,6 +105,8 @@ services:
       - DIDIT_WEBHOOK_SECRET=${DIDIT_WEBHOOK_SECRET}
       # Key de producción de Didit para el panel (/kyc y el estado en Didit de la ficha). Vacía = sin uso.
       - DIDIT_LIVE_API_KEY=${DIDIT_LIVE_API_KEY}
+      # Secreto de webhook de esa aplicación: valida el webhook que dispara una decisión del panel.
+      - DIDIT_LIVE_WEBHOOK_SECRET=${DIDIT_LIVE_WEBHOOK_SECRET}
       # MOVO-73: mismo criterio de `:-mock` que SMS_PROVIDER/DIDIT_MODE arriba — una var
       # presente pero vacía no matchea el enum de envSchema y tira el servicio abajo al boot.
       - GEOCODING_PROVIDER=${GEOCODING_PROVIDER:-mock}

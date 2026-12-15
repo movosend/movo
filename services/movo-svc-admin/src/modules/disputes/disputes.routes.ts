@@ -36,6 +36,10 @@ const toQuery = (raw: object): URLSearchParams => {
   return query;
 };
 
+/** Cuánto se guarda la foto de perfil de una parte, y cuántas como mucho (al pasarse se vacía, es solo para avatares). */
+const PHOTO_CACHE_MS = 5 * 60 * 1000;
+const PHOTO_CACHE_MAX = 2000;
+
 /**
  * MOVO-337 (backend de MOVO-34): disputas para el panel. `svc-shipments` es el dueño del expediente y de la
  * resolución (`/internal/admin/disputes*`); acá van el rol admin, la regla de conflicto de interés, la bitácora, las
@@ -72,22 +76,36 @@ export default async function disputesRoutes(app: FastifyInstance, _opts: Fastif
   });
 
   /**
-   * Las fotos de perfil de las partes (`svc-users`), best-effort como los nombres: si no responde, la disputa sale igual y el
-   * panel muestra las iniciales.
+   * Las fotos de perfil de las partes (`svc-users`), best-effort como los nombres: si no responde, la disputa sale igual con
+   * `photoUrl: null` y el panel muestra las iniciales. Solo sirven para los avatares, así que se guardan unos minutos por id
+   * y el listado no le pega a `svc-users` en cada página.
    */
+  const photoCache = new Map<string, { photoUrl: string | null; expiresAt: number }>();
   async function withPartyPhotos<T extends Pick<AdminDisputeRow, "sender" | "carrier" | "receiver">>(
     disputes: T[],
     ctx: RequestContext,
   ): Promise<T[]> {
-    const ids = disputes.flatMap((d) => [d.sender.id, d.receiver.id, ...(d.carrier ? [d.carrier.id] : [])]);
+    const ids = [...new Set(disputes.flatMap((d) => [d.sender.id, d.receiver.id, ...(d.carrier ? [d.carrier.id] : [])]))];
     if (ids.length === 0) return disputes;
-    let photos = new Map<string, string | null>();
-    try {
-      const found = await app.usersClient.getUserNames([...new Set(ids)], ctx);
-      photos = new Map(found.map((user) => [user.id, user.photoUrl]));
-    } catch (error) {
-      app.log.warn({ err: error, event: "dispute_party_photos_unavailable", requestId: ctx.requestId }, "No se pudieron resolver las fotos");
-      return disputes;
+    const now = Date.now();
+    const photos = new Map<string, string | null>();
+    for (const id of ids) {
+      const hit = photoCache.get(id);
+      if (hit && hit.expiresAt > now) photos.set(id, hit.photoUrl);
+    }
+    const missing = ids.filter((id) => !photos.has(id));
+    if (missing.length > 0) {
+      try {
+        const found = new Map((await app.usersClient.getUserNames(missing, ctx)).map((user) => [user.id, user.photoUrl]));
+        if (photoCache.size + missing.length > PHOTO_CACHE_MAX) photoCache.clear();
+        for (const id of missing) {
+          const photoUrl = found.get(id) ?? null;
+          photos.set(id, photoUrl);
+          photoCache.set(id, { photoUrl, expiresAt: now + PHOTO_CACHE_MS });
+        }
+      } catch (error) {
+        app.log.warn({ err: error, event: "dispute_party_photos_unavailable", requestId: ctx.requestId }, "No se pudieron resolver las fotos");
+      }
     }
     const withPhoto = (party: AdminDisputeParty): AdminDisputeParty => ({ ...party, photoUrl: photos.get(party.id) ?? null });
     return disputes.map((d) => ({

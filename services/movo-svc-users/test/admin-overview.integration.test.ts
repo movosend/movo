@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FastifyInstance } from "fastify";
 import { argentinaDayBounds, toArgentinaCalendarDateString, UserRole } from "@movo/shared";
 import { buildApp } from "../src/app";
+import { DiditSessionReader } from "../src/adapters/didit-client";
 import { createUserRepository, UserRepository } from "../src/repositories/user-repository";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -85,6 +86,55 @@ describe("home del panel (Postgres) — MOVO-342", () => {
       await attempt(gone.id, "identity", "manual_review", hoursAgo(5));
       await app.db.user.update({ where: { id: gone.id }, data: { deletedAt: new Date() } });
       expect((await get("kyc")).count).toBe(0);
+    });
+
+    it("con lector de Didit, si Didit falla cuenta desde la base y no rompe la home", async () => {
+      const failing: DiditSessionReader = {
+        listSessions: async () => {
+          throw new Error("Didit caído");
+        },
+        listPersonStatuses: async () => new Map(),
+        updatePersonStatus: async () => "active",
+        updateSessionStatus: async () => undefined,
+        getSessionDecision: async () => null,
+      };
+      const withDidit = buildApp({ diditReader: failing });
+      await withDidit.ready();
+      try {
+        const user = await createUser();
+        await attempt(user.id, "identity", "manual_review", hoursAgo(5));
+        const response = await withDidit.inject({ method: "GET", url: "/internal/admin/overview/kyc" });
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ count: 1, senders: 1, yesterdayCount: 0 });
+      } finally {
+        await withDidit.close();
+      }
+    });
+
+    it("con lector de Didit, guarda la bandeja y no lista Didit en cada carga de la home", async () => {
+      let calls = 0;
+      const reader: DiditSessionReader = {
+        listSessions: async () => {
+          calls += 1;
+          return [];
+        },
+        listPersonStatuses: async () => new Map(),
+        updatePersonStatus: async () => "active",
+        updateSessionStatus: async () => undefined,
+        getSessionDecision: async () => null,
+      };
+      const withDidit = buildApp({ diditReader: reader });
+      await withDidit.ready();
+      try {
+        const load = () => withDidit.inject({ method: "GET", url: "/internal/admin/overview/kyc" });
+        const [first, second] = await Promise.all([load(), load()]);
+        const third = await load();
+        expect([first.statusCode, second.statusCode, third.statusCode]).toEqual([200, 200, 200]);
+        expect(third.json()).toMatchObject({ count: 0, yesterdayCount: null });
+        expect(calls).toBe(1);
+      } finally {
+        await withDidit.close();
+      }
     });
   });
 

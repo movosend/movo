@@ -17,6 +17,7 @@ export interface EnvConfig {
   DIDIT_WORKFLOW_ID_LICENSE?: string;
   DIDIT_WEBHOOK_SECRET?: string;
   DIDIT_LIVE_API_KEY?: string;
+  DIDIT_LIVE_WEBHOOK_SECRET?: string;
   GEOCODING_PROVIDER: "mock" | "google";
   GOOGLE_MAPS_API_KEY?: string;
   PLACES_PROVIDER: "mock" | "google";
@@ -74,6 +75,9 @@ export const envSchema = {
     // estado de la persona en la ficha, van contra esa aplicación aunque `DIDIT_API_KEY` sea la de sandbox (las sesiones de
     // cada aplicación solo se ven con su key). Vacía o ausente: se usa el cliente de `DIDIT_MODE`.
     DIDIT_LIVE_API_KEY: { type: "string" },
+    // Secreto de webhook de esa misma aplicación: las decisiones del panel disparan su webhook, firmado con este secreto y no
+    // con `DIDIT_WEBHOOK_SECRET`. Se acepta además del otro, que sigue validando los webhooks de la app móvil.
+    DIDIT_LIVE_WEBHOOK_SECRET: { type: "string" },
     // MOVO-73: default "mock" (mismo criterio que DIDIT_MODE=mock) — el paso de mapa
     // del wizard de registro no depende de una API key de Google para levantar el
     // servicio en dev/test/CI. La obligatoriedad de GOOGLE_MAPS_API_KEY con

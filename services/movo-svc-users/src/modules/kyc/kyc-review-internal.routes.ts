@@ -17,6 +17,7 @@ import {
   PERSON_NAME_FIELD_PATTERN,
 } from "@movo/shared";
 import { createDiditClient, createDiditSessionReader, DiditClient, DiditSessionReader } from "../../adapters/didit-client";
+import { diditWebhookSecrets } from "../../adapters/didit-signature";
 import { createPushNotificationProvider, PushNotificationProvider } from "../../adapters/push-notification-provider";
 import { createNotificationsService } from "../notifications/notifications.service";
 import { requireUserIdFromHeader } from "../../utils/require-user-id";
@@ -314,7 +315,7 @@ export default async function kycReviewInternalRoutes(app: FastifyInstance, opts
   const diditClient = opts.diditClient ?? createDiditClient(app.config);
   const pushProvider = opts.pushProvider ?? createPushNotificationProvider(app.config);
   const notifications = createNotificationsService(app.db, pushProvider, app.log);
-  const kycService = createKycService(app.db, diditClient, app.config.DIDIT_WEBHOOK_SECRET, app.log, notifications);
+  const kycService = createKycService(app.db, diditClient, diditWebhookSecrets(app.config), app.log, notifications);
   const diditReader = opts.diditReader !== undefined ? opts.diditReader : createDiditSessionReader(app.config);
   const reviews = createKycReviewService(app.db, diditClient, diditReader);
 

@@ -35,6 +35,11 @@ type Props = {
   firstName?: string
   lastName?: string
   verificationType: "identity" | "license"
+  /**
+   * La decisión llega a la cuenta por el webhook de Didit, no al instante (la ficha del usuario): el aviso de éxito lo
+   * dice, para que nadie la repita creyendo que falló.
+   */
+  accountSyncNote?: boolean
 }
 
 /** Atajo de teclado en el botón, como en Didit. */
@@ -80,7 +85,7 @@ export function DecisionPanel({
   const canReject = status !== "rejected"
 
   useEffect(() => {
-    if (!decidable) return
+    if (!decidable || decided) return
     const onKey = (event: KeyboardEvent) => {
       if (open || shortcutBlocked(event)) return
       const key = event.key.toLowerCase()
@@ -94,11 +99,12 @@ export function DecisionPanel({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [open, decidable, canApprove, canReject])
+  }, [open, decidable, decided, canApprove, canReject])
 
   return (
     <>
-      {decidable ? (
+      {/* Ya decidido acá no se vuelve a ofrecer, aunque la página todavía no refleje el cambio (la ficha espera el webhook). */}
+      {decidable && !decided ? (
         <div className="flex flex-wrap gap-2.5">
           {canReject && (
             <Button
@@ -161,6 +167,7 @@ function DecisionForm({
   firstName: initialFirstName = "",
   lastName: initialLastName = "",
   verificationType,
+  accountSyncNote = false,
   decision,
   onDecided,
   onClose,
@@ -216,6 +223,9 @@ function DecisionForm({
           lines={[
             `${fullName} recibe el aviso en la app.`,
             "Quedó en la bitácora con tu nombre.",
+            ...(accountSyncNote
+              ? ["La cuenta se actualiza cuando Didit confirma la decisión: puede demorar unos segundos en verse en la ficha."]
+              : []),
           ]}
           onClose={onClose}
         />

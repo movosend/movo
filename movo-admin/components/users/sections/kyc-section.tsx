@@ -120,12 +120,12 @@ function Card({
   )
 }
 
-/** Estados de una verificación que un admin puede decidir (los mismos que admite `svc-users` contra Didit). */
-const DECIDABLE: ReadonlySet<AdminKycCard["status"]> = new Set([
-  "manual_review",
-  "approved",
-  "rejected",
-])
+/**
+ * Estados de una verificación que se deciden desde la ficha: solo la que está en revisión. El webhook de Didit
+ * (`applyTerminalDecision` en `svc-users`) solo cambia el KYC de la cuenta desde `pending` o `manual_review`, así que
+ * rechazar una aprobada (o aprobar una rechazada) cambiaría la sesión en Didit y la cuenta seguiría igual.
+ */
+const DECIDABLE: ReadonlySet<AdminKycCard["status"]> = new Set(["manual_review"])
 
 const DIDIT_PILL: Record<AdminKycPersonStatus, Pill> = {
   active: { label: "Aprobado", tone: "success" },
@@ -279,13 +279,15 @@ export async function KycSection({
   const { identity, license, mercadoPago: mp } = result.data
   const last = (c: AdminKycCard) => c.attempts[c.attempts.length - 1]
   /**
-   * Aprobar o rechazar la última verificación, como en `/kyc`: Didit cambia la sesión y su webhook actualiza el KYC de la
-   * cuenta, que es lo que habilita a usar Movo. Rechazada, tiene que volver a verificarse.
+   * Aprobar o rechazar la última verificación en revisión, como en `/kyc`: Didit cambia la sesión y su webhook actualiza
+   * el KYC de la cuenta, que es lo que habilita a usar Movo. Rechazada, tiene que volver a verificarse. Hasta que llega el
+   * webhook la tarjeta sigue "En revisión": el panel no vuelve a ofrecer la decisión y avisa que puede demorar.
    */
   const decide = (card: AdminKycCard, type: "identity" | "license") =>
     !isSelf && card.lastSessionId && DECIDABLE.has(card.status) ? (
       <DecisionPanel
         decidable
+        accountSyncNote
         status={card.status}
         sessionId={card.lastSessionId}
         fullName={fullName}
