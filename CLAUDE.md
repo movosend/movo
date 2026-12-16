@@ -303,7 +303,7 @@ un área concreta va en el `CLAUDE.md` de esa carpeta (`infra/` para nginx y Web
   no es una credencial, la API es pública, pero sin esa var dev cotiza con el precio fijo de
   config).
 - **`DIDIT_LIVE_API_KEY` sin cargar** en Secrets Manager (dev y prod): key de la aplicación de producción de Didit para el panel
-  de KYC (lectura y escritura de sesiones y personas). Sin ella, `/kyc` vuelve a la cola de la base. Ver `services/movo-svc-users/HISTORIAL.md`.
+  de KYC (lectura y escritura de sesiones y personas), junto con `DIDIT_LIVE_WEBHOOK_SECRET` (el secreto de webhook de esa aplicación). Sin la key, `/kyc` vuelve a la cola de la base. Ver `services/movo-svc-users/HISTORIAL.md`.
 - **Terraform de `movo-infra`**: bucket de fotos de perfil (MOVO-97/DD-016) aplicado
   en dev, `terraform apply` de prod pendiente. El dominio de envío de mails
   (MOVO-139/ADR-016) ya está verificado en Resend con DKIM/SPF/MX de bounces **y

@@ -373,12 +373,17 @@ export function createKycService(
    * (según `result.verificationType`), si el tipo es `license` y la decisión es
    * `approved`, upsertea `users.drivers_license` en la misma transacción — es el único
    * punto de escritura de esa tabla.
+   *
+   * `reopen` es solo para la decisión explícita de un admin (`prepareAdminDecision`): además acepta como origen el estado
+   * terminal opuesto (aprobar una rechazada, rechazar una aprobada). El webhook y el pull nunca lo usan: un evento viejo o
+   * fuera de orden no puede dar vuelta una decisión ya tomada.
    */
   async function applyTerminalDecision(
     externalSessionId: string,
     targetStatus: KycStatus,
     rawDecision: Record<string, unknown>,
-    identity: VerifiedDocumentIdentity | null
+    identity: VerifiedDocumentIdentity | null,
+    reopen = false
   ): Promise<KycVerification | null> {
     return db.$transaction(async (tx) => {
       const txKycVerificationRepository = createKycVerificationRepository(tx);
@@ -414,14 +419,19 @@ export function createKycService(
       const fromStatus =
         effectiveStatus === KycStatus.MANUAL_REVIEW
           ? [KycStatus.PENDING]
-          : [KycStatus.PENDING, KycStatus.MANUAL_REVIEW];
+          : [
+              KycStatus.PENDING,
+              KycStatus.MANUAL_REVIEW,
+              ...(reopen ? [effectiveStatus === KycStatus.APPROVED ? KycStatus.REJECTED : KycStatus.APPROVED] : []),
+            ];
 
-      // Si se rechaza una identidad que estaba en revisión, el nombre del documento que se guardó al entrar a revisión se
+      // Si se rechaza una identidad que estaba en revisión (o aprobada, si lo decide un admin), el nombre del documento que se guardó al entrar a revisión se
       // borra: un documento rechazado (por ejemplo, de otra persona) no deja sus datos en la cuenta.
-      const wasInReview =
+      const previousStatus =
         effectiveStatus === KycStatus.REJECTED
-          ? (await txKycVerificationRepository.findByExternalSessionId(externalSessionId))?.status === KycStatus.MANUAL_REVIEW
-          : false;
+          ? (await txKycVerificationRepository.findByExternalSessionId(externalSessionId))?.status
+          : undefined;
+      const hadIdentity = previousStatus === KycStatus.MANUAL_REVIEW || previousStatus === KycStatus.APPROVED;
 
       const result = await txKycVerificationRepository.resolveByExternalSessionId({
         externalSessionId,
@@ -433,7 +443,7 @@ export function createKycService(
         const txUserRepository = createUserRepository(tx);
         await updateUserKycStatus(txUserRepository, result.userId, result.verificationType, effectiveStatus);
 
-        if (result.verificationType === "identity" && wasInReview) {
+        if (result.verificationType === "identity" && hadIdentity) {
           await txUserRepository.clearVerifiedIdentity(result.userId);
         }
 
@@ -724,6 +734,89 @@ export function createKycService(
       );
       await notifyDecision(resolved, input.decision);
       return resolved;
+    },
+
+    /**
+     * Prepara la decisión que un admin tomó sobre una sesión de la aplicación de Didit del panel (`DIDIT_LIVE_API_KEY`), para
+     * aplicarla a la cuenta apenas Didit la confirma. No depende del webhook: si llega después, la fila ya está resuelta y
+     * `applyTerminalDecision` lo ignora (sin segundo push y sin pisar el nombre que corrigió el admin).
+     *
+     * Valida todo ANTES de que el caller le pida el cambio a Didit, así Movo y Didit no quedan en estados distintos.
+     * `null` si Movo no tiene la sesión (se abrió en otro ambiente o en la consola de Didit): no hay cuenta que actualizar.
+     */
+    async prepareAdminDecision(input: {
+      didit: DiditSessionDecision;
+      decision: KycStatus.APPROVED | KycStatus.REJECTED;
+      name?: { firstName: string; lastName: string };
+    }): Promise<{ alreadyApplied: boolean; apply: () => Promise<void> } | null> {
+      const externalSessionId = input.didit.sessionId;
+      const attempt = await kycVerificationRepository.findByExternalSessionId(externalSessionId);
+      if (!attempt) return null;
+      const latest = await kycVerificationRepository.findLatestByUserId(attempt.userId, attempt.verificationType);
+      if (!latest || latest.id !== attempt.id) {
+        throw new ApiError(409, "KYC_REVIEW_SUPERSEDED", "El usuario ya abrió una verificación más reciente.");
+      }
+
+      const approved = input.decision === KycStatus.APPROVED;
+      let identity: VerifiedDocumentIdentity | null = null;
+      if (approved && attempt.verificationType === "identity") {
+        const extracted = extractVerifiedIdentity(input.didit.decision);
+        const stored = await userRepository.findById(attempt.userId);
+        // Si Didit no leyó el nombre, vale el de la cuenta: es el que el diálogo le mostró al admin para confirmar.
+        const firstName = input.name?.firstName.trim() || extracted?.firstName || stored?.firstName || "";
+        const lastName = input.name?.lastName.trim() || extracted?.lastName || stored?.lastName || "";
+        if (!firstName || !lastName) {
+          throw new ApiError(
+            409,
+            "KYC_REVIEW_IDENTITY_MISSING",
+            "Falta el nombre y el apellido: Didit no los leyó del documento. Escribilos para poder aprobar."
+          );
+        }
+        identity = {
+          firstName,
+          lastName,
+          dni: extracted ? extracted.dni : (stored?.dni ?? null),
+          birthdate: extracted ? extracted.birthdate : (stored?.birthdate ?? null),
+        };
+      }
+
+      return {
+        alreadyApplied: attempt.status === input.decision,
+        async apply() {
+          const resolved = await applyTerminalDecision(
+            externalSessionId,
+            input.decision,
+            {
+              ...buildRedactedPulledDecision(input.didit),
+              status: approved ? "Approved" : "Declined",
+              reviewed_by_admin: true,
+            },
+            identity,
+            true
+          );
+          if (!resolved) {
+            const current = await kycVerificationRepository.findByExternalSessionId(externalSessionId);
+            if (current?.status !== input.decision) {
+              throw new ApiError(409, "KYC_REVIEW_STATUS_CHANGED", "La verificación cambió de estado mientras se resolvía.");
+            }
+            // El webhook le ganó a esta escritura: el estado ya está, falta el nombre que confirmó el admin.
+            if (identity) await userRepository.setVerifiedIdentity(attempt.userId, identity);
+            return;
+          }
+          logger.info(
+            {
+              userId: resolved.userId,
+              externalSessionId,
+              verificationType: resolved.verificationType,
+              previousStatus: attempt.status,
+              newStatus: input.decision,
+              event: "kyc_admin_decision_applied",
+            },
+            "kyc status transition (decidida por un admin desde el panel, sesión de Didit producción)"
+          );
+          await notifyDecision(resolved, input.decision);
+        },
+      };
     },
 
     async createSession(userId: string, verificationType: VerificationType): Promise<CreateKycSessionResult> {

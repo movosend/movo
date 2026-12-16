@@ -75,7 +75,7 @@ export const envSchema = {
     // estado de la persona en la ficha, van contra esa aplicación aunque `DIDIT_API_KEY` sea la de sandbox (las sesiones de
     // cada aplicación solo se ven con su key). Vacía o ausente: se usa el cliente de `DIDIT_MODE`.
     DIDIT_LIVE_API_KEY: { type: "string" },
-    // Secreto de webhook de esa misma aplicación: las decisiones del panel disparan su webhook, firmado con este secreto y no
+    // Secreto de webhook de esa misma aplicación: sus webhooks (decisiones del panel o de la consola de Didit) van firmados con este secreto y no
     // con `DIDIT_WEBHOOK_SECRET`. Se acepta además del otro, que sigue validando los webhooks de la app móvil.
     DIDIT_LIVE_WEBHOOK_SECRET: { type: "string" },
     // MOVO-73: default "mock" (mismo criterio que DIDIT_MODE=mock) — el paso de mapa

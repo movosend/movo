@@ -23,7 +23,9 @@ import {
 import { fullName } from "../../models/user";
 import { buildMatchExpression } from "../admin-users/admin-users.service";
 import { buildKycEvidence } from "./kyc-evidence";
-import { describeDecisionWarnings, extractDecisionWarnings } from "./kyc.service";
+import { createKycService, describeDecisionWarnings, extractDecisionWarnings } from "./kyc.service";
+
+type PrepareAdminDecision = ReturnType<typeof createKycService>["prepareAdminDecision"];
 
 interface ListInput {
   type?: AdminKycVerificationType | undefined;
@@ -396,31 +398,45 @@ export function createKycReviewService(db: PrismaClient, diditClient: DiditClien
     },
 
     /**
-     * Aprueba o rechaza una sesión en Didit con la key del panel (`DIDIT_LIVE_API_KEY`). No escribe el KYC en la base: lo
-     * aplica el webhook `status.updated` que Didit manda al cambiar el estado, como con cualquier decisión de Didit. El nombre
-     * corregido sí se guarda en la cuenta, si Movo la tiene.
+     * Aprueba o rechaza una sesión en Didit con la key del panel (`DIDIT_LIVE_API_KEY`) y, si Movo tiene esa sesión, aplica la
+     * decisión a la cuenta en el momento (`prepareAdminDecision`): es lo que habilita o no a usar Movo, y no puede quedar
+     * esperando un webhook que quizás no llega. Si Didit ya tiene ese estado pero la cuenta no, solo se actualiza la cuenta.
      */
     async decideOnDidit(
       sessionId: string,
       decision: "approved" | "rejected",
       reason: string,
+      prepareAdminDecision: PrepareAdminDecision,
       name?: { firstName: string; lastName: string }
     ): Promise<AdminKycDecisionResponse> {
       if (!reader) throw noReader();
       const current = await detailFromDidit(reader, sessionId);
       // El estado real de Didit (el panel muestra las rechazadas como en revisión): pedir lo que ya tiene no hace nada allá.
-      const actual = attemptStatusOf((await reader.getSessionDecision(sessionId))?.rawStatus ?? "");
-      if (!current.decidable || actual === decision) {
+      const didit = await reader.getSessionDecision(sessionId);
+      const actual = attemptStatusOf(didit?.rawStatus ?? "");
+      const account =
+        current.decidable && didit
+          ? await prepareAdminDecision({
+              didit,
+              decision: decision === "approved" ? KycStatus.APPROVED : KycStatus.REJECTED,
+              ...(name ? { name } : {}),
+            })
+          : null;
+      if (!current.decidable || (actual === decision && (!account || account.alreadyApplied))) {
         throw new ApiError(409, "KYC_REVIEW_STATUS_CHANGED", "La verificación ya no admite esa decisión.", {
           status: actual,
         });
       }
-      await reader.updateSessionStatus({
-        sessionId,
-        newStatus: decision === "approved" ? "Approved" : "Declined",
-        comment: reason,
-      });
-      if (name && current.userId && UUID.test(current.userId)) {
+      if (actual !== decision) {
+        await reader.updateSessionStatus({
+          sessionId,
+          newStatus: decision === "approved" ? "Approved" : "Declined",
+          comment: reason,
+        });
+      }
+      if (account) {
+        await account.apply();
+      } else if (name && current.userId && UUID.test(current.userId)) {
         await db.user.updateMany({
           where: { id: current.userId, deletedAt: null },
           data: { firstName: name.firstName.trim(), lastName: name.lastName.trim() },

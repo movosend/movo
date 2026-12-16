@@ -139,8 +139,11 @@ describe("una sección con error", () => {
     expect(screen.queryByRole("button", { name: /^Aprobar/ })).toBeNull()
   })
 
-  it("una verificación ya aprobada o rechazada no se decide desde la ficha (el webhook no cambiaría la cuenta)", async () => {
-    for (const status of ["approved", "rejected"] as const) {
+  it("una rechazada solo se puede aprobar y una aprobada solo rechazar", async () => {
+    for (const [status, offered, hidden] of [
+      ["rejected", /^Aprobar/, /^Rechazar/],
+      ["approved", /^Rechazar/, /^Aprobar/],
+    ] as const) {
       load.loadSection.mockResolvedValue({
         ok: true,
         data: {
@@ -155,9 +158,25 @@ describe("una sección con error", () => {
       })
       const section = await KycSection({ id: ID, isCarrier: true, fullName: "Pauli Yorlano", isSelf: false })
       const { unmount } = render(<FichaProvider>{section}</FichaProvider>)
-      expect(screen.queryByRole("button", { name: /^Aprobar/ })).toBeNull()
-      expect(screen.queryByRole("button", { name: /^Rechazar/ })).toBeNull()
+      expect(screen.getAllByRole("button", { name: offered })).toHaveLength(1)
+      expect(screen.queryByRole("button", { name: hidden })).toBeNull()
       unmount()
     }
+  })
+
+  it("con identidad y licencia en revisión, el atajo abre un solo diálogo", async () => {
+    const card = (lastSessionId: string) => ({
+      status: "manual_review",
+      lastSessionId,
+      attempts: [{ status: "manual_review", requestedAt: "2026-08-21T19:09:03.712Z", reason: null }],
+    })
+    load.loadSection.mockResolvedValue({
+      ok: true,
+      data: { identity: card("sesion-identidad"), license: card("sesion-licencia"), mercadoPago: null },
+    })
+    const section = await KycSection({ id: ID, isCarrier: true, fullName: "Pauli Yorlano", isSelf: false })
+    render(<FichaProvider>{section}</FichaProvider>)
+    fireEvent.keyDown(window, { key: "a" })
+    expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(1)
   })
 })

@@ -391,11 +391,11 @@ export default async function kycReviewInternalRoutes(app: FastifyInstance, opts
       let keepLock = false;
       let resolved;
       try {
-        // Con el lector de Didit (`DIDIT_LIVE_API_KEY`) la decisión se le pide a esa aplicación de Didit y la cuenta se
-        // actualiza por su webhook.
+        // Con el lector de Didit (`DIDIT_LIVE_API_KEY`) la decisión se le pide a esa aplicación de Didit y se
+        // aplica a la cuenta en el momento, sin esperar su webhook.
         if (diditReader) {
           const name = firstName !== undefined && lastName !== undefined ? { firstName, lastName } : undefined;
-          const done = await reviews.decideOnDidit(sessionId, decision, reason, name);
+          const done = await reviews.decideOnDidit(sessionId, decision, reason, kycService.prepareAdminDecision, name);
           app.log.info(
             { adminId, externalSessionId: sessionId, decision, event: "kyc_review_decided_on_didit" },
             "decisión de KYC pedida a Didit desde el panel"
