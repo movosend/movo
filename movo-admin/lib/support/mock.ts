@@ -323,6 +323,7 @@ function toRow(store: Store, rec: Rec): SupportConversationRow {
       id: rec.userId,
       fullName: rec.fx.user.name,
       role: rec.fx.user.role,
+      photoUrl: null,
     },
     topic: rec.topic,
     priority: rec.priority,

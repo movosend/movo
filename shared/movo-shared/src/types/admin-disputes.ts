@@ -17,6 +17,11 @@ import type { AdminShipmentPhoto } from "./admin-shipments";
 export interface AdminDisputeParty {
   id: string;
   name: string | null;
+  /**
+   * Foto de perfil (URL pública, DD-016). La suma `svc-admin` con `svc-users` (best-effort): `svc-shipments` no la tiene, y
+   * sin ella el panel dibuja las iniciales.
+   */
+  photoUrl?: string | null;
 }
 
 /** Cómo quedó resuelta una disputa. Presente desde `resolving` (el resultado se guarda antes de mover la plata). */

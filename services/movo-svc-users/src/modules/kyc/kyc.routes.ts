@@ -3,6 +3,7 @@ import { ApiError } from "@movo/shared";
 import { createKycService, DiditWebhookPayload } from "./kyc.service";
 import { kycSchemas } from "./kyc.schema";
 import { createDiditClient, DiditClient } from "../../adapters/didit-client";
+import { diditWebhookSecrets } from "../../adapters/didit-signature";
 import { createPushNotificationProvider, PushNotificationProvider } from "../../adapters/push-notification-provider";
 import { createNotificationsService } from "../notifications/notifications.service";
 import { requireUserIdFromHeader } from "../../utils/require-user-id";
@@ -30,7 +31,7 @@ export default async function kycRoutes(app: FastifyInstance, opts: KycRoutesOpt
   const diditClient = opts.diditClient ?? createDiditClient(app.config);
   const pushProvider = opts.pushProvider ?? createPushNotificationProvider(app.config);
   const notifications = createNotificationsService(app.db, pushProvider, app.log);
-  const service = createKycService(app.db, diditClient, app.config.DIDIT_WEBHOOK_SECRET, app.log, notifications);
+  const service = createKycService(app.db, diditClient, diditWebhookSecrets(app.config), app.log, notifications);
 
   // Content-type parser scoped a este plugin: Fastify encapsula `addContentTypeParser`
   // por contexto de registro, así que esto NO afecta a `/auth/*` ni `/users/*`

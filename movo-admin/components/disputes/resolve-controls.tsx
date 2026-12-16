@@ -486,7 +486,7 @@ function ResolveDialog({
                     </span>
                   </div>
                   <AckCheck checked={ack} onChange={setAck} disabled={pending}>
-                    Entiendo que esta resolución mueve plata y no se puede
+                    Entiendo que esta resolución mueve dinero y no se puede
                     deshacer: {OUTCOME_LABEL[current].toLowerCase()},{" "}
                     {splitLine(
                       current,

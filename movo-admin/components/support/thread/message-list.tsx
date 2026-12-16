@@ -140,6 +140,7 @@ export function MessageList({
   messages,
   meId,
   userName,
+  userPhotoUrl = null,
   hasOlder,
   loadingOlder,
   olderError,
@@ -151,6 +152,7 @@ export function MessageList({
   messages: DisplayMessage[]
   meId: string
   userName: string
+  userPhotoUrl?: string | null
   hasOlder: boolean
   loadingOlder: boolean
   olderError: boolean
@@ -231,7 +233,7 @@ export function MessageList({
           key={m.id}
           className={cn("flex max-w-[min(78%,560px)] items-end gap-2", mt)}
         >
-          <UserAvatar name={userName} size={28} />
+          <UserAvatar name={userName} photoUrl={userPhotoUrl} size={28} />
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-col gap-1.5 rounded-[18px_18px_18px_6px] border bg-card px-3.5 py-2.5 text-sm leading-[1.45] text-pretty">
               {m.body && <span className="whitespace-pre-wrap">{m.body}</span>}

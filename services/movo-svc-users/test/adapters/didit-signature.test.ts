@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { verifyDiditSignature, canonicalizeJson } from "../../src/adapters/didit-signature";
+import { verifyDiditSignature, canonicalizeJson, diditWebhookSecrets } from "../../src/adapters/didit-signature";
 
 const SECRET = "webhook_secret_test";
 
@@ -83,6 +83,38 @@ describe("verifyDiditSignature (AC5, MOVO-72)", () => {
     const rawBodyReordered = Buffer.from(JSON.stringify(bodyB), "utf8");
 
     expect(() => verifyDiditSignature(rawBodyReordered, signature, now, SECRET)).not.toThrow();
+  });
+});
+
+describe("verifyDiditSignature con varios secretos (webhook de la aplicación del panel)", () => {
+  it("acepta una firma hecha con el segundo secreto", () => {
+    const body = { status: "Approved", session_id: "sess_panel" };
+    const rawBody = Buffer.from(JSON.stringify(body), "utf8");
+    const signature = createHmac("sha256", "panel_secret").update(canonicalizeJson(body)).digest("hex");
+    const now = String(Math.floor(Date.now() / 1000));
+
+    expect(() => verifyDiditSignature(rawBody, signature, now, [SECRET, "panel_secret"])).not.toThrow();
+  });
+
+  it("sigue aceptando la firma del primer secreto y rechaza una que no coincide con ninguno", () => {
+    const { rawBody, signature } = sign({ status: "Approved", session_id: "sess_1" });
+    const now = String(Math.floor(Date.now() / 1000));
+
+    expect(() => verifyDiditSignature(rawBody, signature, now, [SECRET, "panel_secret"])).not.toThrow();
+    expect(() => verifyDiditSignature(rawBody, signature, now, ["otro", "panel_secret"])).toThrowError();
+  });
+
+  it("sin secretos configurados rechaza con 401", () => {
+    const { rawBody, signature } = sign({ status: "Approved", session_id: "sess_1" });
+    const now = String(Math.floor(Date.now() / 1000));
+
+    expect(() => verifyDiditSignature(rawBody, signature, now, [])).toThrowError(/no configurado/);
+  });
+
+  it("diditWebhookSecrets junta los secretos no vacíos", () => {
+    expect(diditWebhookSecrets({ DIDIT_WEBHOOK_SECRET: "a", DIDIT_LIVE_WEBHOOK_SECRET: " b " })).toEqual(["a", "b"]);
+    expect(diditWebhookSecrets({ DIDIT_WEBHOOK_SECRET: "a", DIDIT_LIVE_WEBHOOK_SECRET: "  " })).toEqual(["a"]);
+    expect(diditWebhookSecrets({})).toEqual([]);
   });
 });
 

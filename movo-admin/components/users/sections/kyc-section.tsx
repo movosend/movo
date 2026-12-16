@@ -7,6 +7,7 @@ import type {
 import { formatDate, KYC, type Pill } from "@/lib/users/format"
 import { loadSection } from "@/lib/users/load"
 import { getDiditStatus } from "@/lib/kyc/api"
+import { DecisionPanel } from "@/components/kyc/decision-panel"
 import { DiditStatusControls } from "../didit-status"
 import { ReportSection } from "../ficha-status"
 import { SectionError } from "../section-error"
@@ -54,6 +55,7 @@ function Card({
   empty,
   rows,
   attempts,
+  actions,
 }: {
   icon: React.ComponentType<{ className?: string }>
   title: string
@@ -61,6 +63,8 @@ function Card({
   empty?: string
   rows: { k: string; v: string; mono?: boolean }[]
   attempts?: AdminKycCard["attempts"]
+  /** Aprobar o rechazar la última verificación (la misma decisión que en `/kyc`). */
+  actions?: React.ReactNode
 }) {
   return (
     <div className="flex flex-col gap-3.5 rounded-lg border p-4">
@@ -85,6 +89,7 @@ function Card({
           </span>
         </div>
       ))}
+      {actions}
       {attempts && attempts.length > 0 && (
         <div className="flex flex-col gap-2 border-t pt-3">
           <Eyebrow>Intentos</Eyebrow>
@@ -114,6 +119,16 @@ function Card({
     </div>
   )
 }
+
+/**
+ * Estados de una verificación que un admin puede decidir, los mismos que admite `svc-users`: una en revisión se aprueba o se
+ * rechaza, una rechazada se puede aprobar y una aprobada, rechazar. La decisión cambia Didit y la cuenta en el momento.
+ */
+const DECIDABLE: ReadonlySet<AdminKycCard["status"]> = new Set([
+  "manual_review",
+  "approved",
+  "rejected",
+])
 
 const DIDIT_PILL: Record<AdminKycPersonStatus, Pill> = {
   active: { label: "Aprobado", tone: "success" },
@@ -243,11 +258,15 @@ export async function KycSection({
   id,
   isCarrier,
   fullName,
+  firstName,
+  lastName,
   isSelf,
 }: {
   id: string
   isCarrier: boolean
   fullName: string
+  firstName?: string
+  lastName?: string
   isSelf: boolean
 }) {
   const [result, diditStatus] = await Promise.all([
@@ -262,6 +281,24 @@ export async function KycSection({
     )
   const { identity, license, mercadoPago: mp } = result.data
   const last = (c: AdminKycCard) => c.attempts[c.attempts.length - 1]
+  /**
+   * Aprobar o rechazar la última verificación, como en `/kyc`: cambia la sesión en Didit y el KYC de la cuenta, que es lo que
+   * habilita a usar Movo. Rechazada, tiene que volver a verificarse. `key`: si la persona abre una verificación nueva, el
+   * panel arranca de cero y no queda el "la aprobaste vos" de la anterior.
+   */
+  const decide = (card: AdminKycCard, type: "identity" | "license") =>
+    !isSelf && card.lastSessionId && DECIDABLE.has(card.status) ? (
+      <DecisionPanel
+        key={card.lastSessionId}
+        decidable
+        status={card.status}
+        sessionId={card.lastSessionId}
+        fullName={fullName}
+        firstName={firstName}
+        lastName={lastName}
+        verificationType={type}
+      />
+    ) : undefined
   return (
     <SectionShell id="kyc">
       <ReportSection id="kyc" status="ready" />
@@ -291,6 +328,7 @@ export async function KycSection({
                 ]
           }
           attempts={identity.attempts}
+          actions={decide(identity, "identity")}
         />
         <Card
           icon={IdCard}
@@ -318,6 +356,7 @@ export async function KycSection({
                 ]
           }
           attempts={license.attempts}
+          actions={decide(license, "license")}
         />
         <DiditCard
           userId={id}

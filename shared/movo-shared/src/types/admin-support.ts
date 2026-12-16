@@ -77,6 +77,8 @@ export interface SupportUserRef {
   id: string;
   fullName: string;
   role: SupportUserRole;
+  /** Foto de perfil (URL pública, DD-016); `null` sin foto o si `svc-users` no respondió. */
+  photoUrl: string | null;
 }
 
 export interface SupportAgentRef {

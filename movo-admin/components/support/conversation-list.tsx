@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils"
 import {
   activityLabel,
   firstName,
+  formatWait,
   isUrgent,
   previewOf,
   PRIORITY_DOT,
@@ -94,7 +95,8 @@ function Row({
 }) {
   const waiting = row.status === "open"
   const late = waiting && row.waitMinutes >= SUPPORT_WAIT_ALERT_MINUTES
-  const wait = row.waitMinutes < 1 ? "recién" : `espera ${row.waitMinutes} min`
+  const wait =
+    row.waitMinutes < 1 ? "recién" : `espera ${formatWait(row.waitMinutes)}`
   return (
     <Link
       href={href}
@@ -106,7 +108,11 @@ function Row({
         selected && "bg-muted hover:bg-muted"
       )}
     >
-      <UserAvatar name={row.user.fullName} size={36} />
+      <UserAvatar
+        name={row.user.fullName}
+        photoUrl={row.user.photoUrl}
+        size={36}
+      />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex items-center gap-2">
           {isUrgent(row.priority) && (

@@ -6,8 +6,10 @@ import {
   AdminDisputeHandshakeEvent,
   AdminDisputeNote,
   AdminDisputeNotePage,
+  AdminDisputeParty,
   AdminDisputePage,
   AdminDisputePhotos,
+  AdminDisputeRow,
   AdminDisputeResolutionPreview,
   AdminDisputeTrace,
   ApiError,
@@ -33,6 +35,10 @@ const toQuery = (raw: object): URLSearchParams => {
   }
   return query;
 };
+
+/** Cuánto se guarda la foto de perfil de una parte, y cuántas como mucho (al pasarse se vacía, es solo para avatares). */
+const PHOTO_CACHE_MS = 5 * 60 * 1000;
+const PHOTO_CACHE_MAX = 2000;
 
 /**
  * MOVO-337 (backend de MOVO-34): disputas para el panel. `svc-shipments` es el dueño del expediente y de la
@@ -69,6 +75,47 @@ export default async function disputesRoutes(app: FastifyInstance, _opts: Fastif
     createdAt: row.createdAt.toISOString(),
   });
 
+  /**
+   * Las fotos de perfil de las partes (`svc-users`), best-effort como los nombres: si no responde, la disputa sale igual con
+   * `photoUrl: null` y el panel muestra las iniciales. Solo sirven para los avatares, así que se guardan unos minutos por id
+   * y el listado no le pega a `svc-users` en cada página.
+   */
+  const photoCache = new Map<string, { photoUrl: string | null; expiresAt: number }>();
+  async function withPartyPhotos<T extends Pick<AdminDisputeRow, "sender" | "carrier" | "receiver">>(
+    disputes: T[],
+    ctx: RequestContext,
+  ): Promise<T[]> {
+    const ids = [...new Set(disputes.flatMap((d) => [d.sender.id, d.receiver.id, ...(d.carrier ? [d.carrier.id] : [])]))];
+    if (ids.length === 0) return disputes;
+    const now = Date.now();
+    const photos = new Map<string, string | null>();
+    for (const id of ids) {
+      const hit = photoCache.get(id);
+      if (hit && hit.expiresAt > now) photos.set(id, hit.photoUrl);
+    }
+    const missing = ids.filter((id) => !photos.has(id));
+    if (missing.length > 0) {
+      try {
+        const found = new Map((await app.usersClient.getUserNames(missing, ctx)).map((user) => [user.id, user.photoUrl]));
+        if (photoCache.size + missing.length > PHOTO_CACHE_MAX) photoCache.clear();
+        for (const id of missing) {
+          const photoUrl = found.get(id) ?? null;
+          photos.set(id, photoUrl);
+          photoCache.set(id, { photoUrl, expiresAt: now + PHOTO_CACHE_MS });
+        }
+      } catch (error) {
+        app.log.warn({ err: error, event: "dispute_party_photos_unavailable", requestId: ctx.requestId }, "No se pudieron resolver las fotos");
+      }
+    }
+    const withPhoto = (party: AdminDisputeParty): AdminDisputeParty => ({ ...party, photoUrl: photos.get(party.id) ?? null });
+    return disputes.map((d) => ({
+      ...d,
+      sender: withPhoto(d.sender),
+      receiver: withPhoto(d.receiver),
+      carrier: d.carrier ? withPhoto(d.carrier) : null,
+    }));
+  }
+
   /** El `shipmentId` de la disputa, para los bloques que salen del envío (fotos, chat). */
   async function shipmentIdOf(disputeId: string, ctx: RequestContext): Promise<string> {
     const parties = await app.shipmentsClient.getDisputeParties(disputeId, ctx);
@@ -95,7 +142,9 @@ export default async function disputesRoutes(app: FastifyInstance, _opts: Fastif
     },
     async (request): Promise<AdminDisputePage> => {
       requireAdmin(request);
-      return app.shipmentsClient.listAdminDisputes(toQuery(request.query as object), ctxOf(request));
+      const ctx = ctxOf(request);
+      const page = await app.shipmentsClient.listAdminDisputes(toQuery(request.query as object), ctx);
+      return { ...page, items: await withPartyPhotos(page.items, ctx) };
     },
   );
 
@@ -135,9 +184,11 @@ export default async function disputesRoutes(app: FastifyInstance, _opts: Fastif
     },
     async (request): Promise<AdminDisputeDetail> => {
       requireAdmin(request);
-      const dispute = await app.shipmentsClient.getAdminDispute(idOf(request), ctxOf(request));
+      const ctx = ctxOf(request);
+      const dispute = await app.shipmentsClient.getAdminDispute(idOf(request), ctx);
       if (!dispute) throw notFound();
-      return dispute;
+      const [withPhotos] = await withPartyPhotos([dispute], ctx);
+      return withPhotos ?? dispute;
     },
   );
 

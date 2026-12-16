@@ -35,22 +35,22 @@ const COPY: Record<
   { verb: string; doing: string; done: string; consequences: string[] }
 > = {
   active: {
-    verb: "Aprobar",
-    doing: "Aprobando…",
-    done: "Quedó aprobada en Didit",
+    verb: "Permitir verificaciones",
+    doing: "Permitiendo…",
+    done: "Sus verificaciones vuelven al flujo normal",
     consequences: [
       "Didit la marca como activa: sus próximas verificaciones siguen el flujo normal.",
       "Si estaba bloqueada, sale de la lista de bloqueo de Didit.",
-      "No cambia sus verificaciones ni lo que ya se aprobó o rechazó.",
+      "No la habilita en Movo: para eso, aprobá su verificación en la tarjeta de Identidad.",
     ],
   },
   blocked: {
-    verb: "Bloquear",
+    verb: "Bloquear verificaciones",
     doing: "Bloqueando…",
-    done: "Quedó bloqueada en Didit",
+    done: "Sus verificaciones nuevas quedan bloqueadas",
     consequences: [
       "Didit la marca como bloqueada y rechaza solo cualquier verificación nueva que haga.",
-      "No cambia sus verificaciones ni lo que ya se aprobó o rechazó.",
+      "No cambia lo que ya se aprobó: para sacarle la habilitación, rechazá su verificación en la tarjeta de Identidad.",
     ],
   },
 }
@@ -71,12 +71,18 @@ export function DiditStatusControls({ personStatus, ...props }: Props) {
             size="sm"
             onClick={() => setOpen("blocked")}
           >
-            <Ban aria-hidden data-icon="inline-start" /> Bloquear
+            <Ban aria-hidden data-icon="inline-start" /> Bloquear verificaciones
           </Button>
         )}
         {personStatus !== "active" && (
-          <Button type="button" size="sm" onClick={() => setOpen("active")}>
-            <UserCheck aria-hidden data-icon="inline-start" /> Aprobar
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setOpen("active")}
+          >
+            <UserCheck aria-hidden data-icon="inline-start" /> Permitir
+            verificaciones
           </Button>
         )}
       </div>
@@ -144,7 +150,7 @@ function PersonStatusForm({
     <>
       <DialogHeader>
         <DialogTitle>
-          {copy.verb} a {fullName} en Didit
+          {copy.verb} de {fullName} en Didit
         </DialogTitle>
       </DialogHeader>
       <DialogBody>
@@ -160,7 +166,7 @@ function PersonStatusForm({
           hint="Queda en el historial de la persona en Didit y en la bitácora."
           placeholder={
             status === "active"
-              ? "Por qué se aprueba (ej. revisé el documento y coincide)"
+              ? "Por qué se permite (ej. el bloqueo fue un error)"
               : "Por qué se bloquea (ej. el documento está adulterado)"
           }
         />

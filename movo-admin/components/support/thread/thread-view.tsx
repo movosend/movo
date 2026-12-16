@@ -316,6 +316,7 @@ export function ThreadView({
           messages={display}
           meId={me.id}
           userName={conversation.user.fullName}
+          userPhotoUrl={conversation.user.photoUrl}
           hasOlder={older !== null}
           loadingOlder={loadingOlder}
           olderError={olderError}

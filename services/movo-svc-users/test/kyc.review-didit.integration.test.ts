@@ -82,6 +82,32 @@ describe("Listado de KYC del panel leído de Didit", () => {
 
   const list = (query = "") => app.inject({ method: "GET", url: `/internal/admin/kyc/reviews${query}` });
 
+  it("la bandeja de KYC de la home cuenta lo que está en revisión en Didit, no lo de la base", async () => {
+    const lucas = randomUUID();
+    const pedro = randomUUID();
+    sessions = [
+      session({ vendorData: lucas, rawStatus: "In Review", documentType: "Driver's License", createdAt: "2026-10-03T10:00:00.000Z" }),
+      session({ vendorData: lucas, rawStatus: "Approved", createdAt: "2026-10-02T10:00:00.000Z" }),
+      session({ vendorData: pedro, rawStatus: "In Review", createdAt: "2026-10-01T10:00:00.000Z" }),
+      session({ vendorData: randomUUID(), rawStatus: "Approved" }),
+    ];
+
+    const response = await app.inject({ method: "GET", url: "/internal/admin/overview/kyc" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      count: 2,
+      carriers: 1,
+      senders: 1,
+      oldestAt: "2026-10-01T10:00:00.000Z",
+      yesterdayCount: null,
+      breakdown: [
+        { key: "identity", count: 1 },
+        { key: "license", count: 1 },
+      ],
+    });
+  });
+
   it("muestra la última sesión de cada persona y tipo con su estado, sin depender de la base", async () => {
     const lucas = randomUUID();
     sessions = [
@@ -324,6 +350,123 @@ describe("Listado de KYC del panel leído de Didit", () => {
     expect(again.statusCode).toBe(409);
     expect(again.json().error.code).toBe("KYC_REVIEW_STATUS_CHANGED");
     expect(sessionUpdates).toHaveLength(1);
+  });
+
+  describe("la decisión se aplica a la cuenta en el momento, sin esperar el webhook", () => {
+    type Status = "manual_review" | "approved" | "rejected";
+    const doc = { first_name: "PAULINA", last_name: "YORLANO", document_number: "40.123.456", date_of_birth: "1997-05-04" };
+
+    /** Una cuenta con su última verificación en `local`, y la misma sesión en Didit en `rawStatus`. */
+    async function account(local: Status, rawStatus: string, over: { type?: "identity" | "license"; doc?: object | null } = {}) {
+      const type = over.type ?? "identity";
+      const user = await app.db.user.create({
+        data: {
+          email: `${randomUUID()}@example.com`,
+          phone: `+549351${Math.floor(1000000 + Math.random() * 8999999)}`,
+          firstName: "Lolo",
+          lastName: "Yorlano",
+          passwordHash: "hash",
+          phoneVerified: true,
+          ...(type === "identity" ? { kycStatusIdentity: local } : { kycStatusLicense: local }),
+        },
+      });
+      const sessionId = randomUUID();
+      await app.db.kycVerification.create({
+        data: { userId: user.id, verificationType: type, provider: "didit", externalSessionId: sessionId, status: local },
+      });
+      decisions[sessionId] = {
+        rawStatus,
+        decision: {
+          vendor_data: user.id,
+          created_at: "2026-10-01T10:00:00.000Z",
+          id_verifications: over.doc === null ? [] : [{ ...(over.doc ?? doc), ...(type === "license" ? { document_type: "Driver's License" } : {}) }],
+        },
+      };
+      return { userId: user.id, sessionId };
+    }
+    const decide = (sessionId: string, decision: string, name?: { firstName: string; lastName: string }) =>
+      app.inject({
+        method: "POST",
+        url: `/internal/admin/kyc/reviews/${sessionId}/decision`,
+        headers: { "x-user-id": randomUUID() },
+        payload: { decision, reason: "Revisado a mano en el panel", ...name },
+      });
+    const userOf = (id: string) => app.db.user.findUniqueOrThrow({ where: { id } });
+    const attemptOf = (sessionId: string) => app.db.kycVerification.findUniqueOrThrow({ where: { externalSessionId: sessionId } });
+
+    it.each([
+      ["manual_review", "In Review", "approved"],
+      ["manual_review", "In Review", "rejected"],
+      ["rejected", "Declined", "approved"],
+      ["approved", "Approved", "rejected"],
+    ] as const)("cuenta en %s (Didit %s) → %s", async (local, raw, decision) => {
+      const { userId, sessionId } = await account(local, raw);
+      expect((await decide(sessionId, decision)).statusCode).toBe(200);
+      expect(sessionUpdates).toHaveLength(1);
+      expect((await userOf(userId)).kycStatusIdentity).toBe(decision);
+      expect((await attemptOf(sessionId)).status).toBe(decision);
+    });
+
+    it("si Didit ya tenía ese estado y la cuenta no, actualiza solo la cuenta", async () => {
+      const { userId, sessionId } = await account("manual_review", "Declined");
+      expect((await decide(sessionId, "rejected")).statusCode).toBe(200);
+      expect(sessionUpdates).toEqual([]);
+      expect((await userOf(userId)).kycStatusIdentity).toBe("rejected");
+      // Con los dos ya rechazados no queda nada que hacer.
+      expect((await decide(sessionId, "rejected")).statusCode).toBe(409);
+    });
+
+    it("aprobar deja el nombre del documento, o el que corrigió el admin", async () => {
+      const read = await account("manual_review", "In Review");
+      await decide(read.sessionId, "approved");
+      expect(await userOf(read.userId)).toMatchObject({ firstName: "Paulina", lastName: "Yorlano", dni: "40123456" });
+
+      const fixed = await account("manual_review", "In Review", { doc: { ...doc, document_number: "40123457" } });
+      await decide(fixed.sessionId, "approved", { firstName: "Pauli", lastName: "Yorlano" });
+      expect(await userOf(fixed.userId)).toMatchObject({ firstName: "Pauli", dni: "40123457" });
+    });
+
+    it("sin nombre legible en Didit aprueba con el de la cuenta; sin ninguno, 409 y no toca Didit", async () => {
+      const { userId, sessionId } = await account("manual_review", "Declined", { doc: null });
+      await app.db.user.update({ where: { id: userId }, data: { firstName: "", lastName: "" } });
+      const missing = await decide(sessionId, "approved");
+      expect(missing.statusCode).toBe(409);
+      expect(missing.json().error.code).toBe("KYC_REVIEW_IDENTITY_MISSING");
+      expect(sessionUpdates).toEqual([]);
+
+      await app.db.user.update({ where: { id: userId }, data: { firstName: "Lolo", lastName: "Yorlano" } });
+      expect((await decide(sessionId, "approved")).statusCode).toBe(200);
+      expect(await userOf(userId)).toMatchObject({ kycStatusIdentity: "approved", firstName: "Lolo" });
+    });
+
+    it("una licencia rechazada se aprueba y queda registrada", async () => {
+      const { userId, sessionId } = await account("rejected", "Declined", {
+        type: "license",
+        doc: { ...doc, expiration_date: "2031-01-01" },
+      });
+      expect((await decide(sessionId, "approved")).statusCode).toBe(200);
+      expect((await userOf(userId)).kycStatusLicense).toBe("approved");
+      const license = await app.db.driversLicense.findFirstOrThrow({ where: { userId } });
+      expect(license.expirationDate?.toISOString().slice(0, 10)).toBe("2031-01-01");
+    });
+
+    it("no decide una sesión vieja si la persona ya abrió otra", async () => {
+      const { userId, sessionId } = await account("rejected", "Declined");
+      await app.db.kycVerification.create({
+        data: {
+          userId,
+          verificationType: "identity",
+          provider: "didit",
+          externalSessionId: randomUUID(),
+          status: "pending",
+          requestedAt: new Date(Date.now() + 60_000),
+        },
+      });
+      const res = await decide(sessionId, "approved");
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe("KYC_REVIEW_SUPERSEDED");
+      expect(sessionUpdates).toEqual([]);
+    });
   });
 
   it("404 si Didit tampoco conoce la sesión", async () => {

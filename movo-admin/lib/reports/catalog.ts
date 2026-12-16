@@ -89,7 +89,7 @@ export const METRICS: Record<AdminReportId, Record<string, MetricMeta>> = {
       unit: "ars",
       good: "up",
       sums: true,
-      desc: "Plata cobrada por envíos completados, antes de comisiones.",
+      desc: "Dinero cobrado por envíos completados, antes de comisiones.",
     },
     completed: {
       label: "Envíos completados",
@@ -396,7 +396,7 @@ export const REPORT_TABS: ReportTab[] = [
     id: "cashflow",
     label: "Cashflow",
     icon: "Wallet",
-    question: "Cuánta plata mueve la red y cuánto queda para Movo.",
+    question: "Cuánto dinero mueve la red y cuánto queda para Movo.",
     kpis: ["gmv", "completed", "avgTicket", "commission", "takeRate"],
     kpiRows: [
       { keys: ["gmv", "completed", "avgTicket"], ops: ["=", "×"] },

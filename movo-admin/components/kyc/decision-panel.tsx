@@ -80,9 +80,10 @@ export function DecisionPanel({
   const canReject = status !== "rejected"
 
   useEffect(() => {
-    if (!decidable) return
+    if (!decidable || decided) return
     const onKey = (event: KeyboardEvent) => {
-      if (open || shortcutBlocked(event)) return
+      // `defaultPrevented`: en la ficha hay dos paneles (identidad y licencia) y una tecla no puede abrir los dos diálogos.
+      if (open || event.defaultPrevented || shortcutBlocked(event)) return
       const key = event.key.toLowerCase()
       if (key === "a" && canApprove) {
         event.preventDefault()
@@ -94,11 +95,12 @@ export function DecisionPanel({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [open, decidable, canApprove, canReject])
+  }, [open, decidable, decided, canApprove, canReject])
 
   return (
     <>
-      {decidable ? (
+      {/* Ya decidido acá no se vuelve a ofrecer, hasta recargar: así nadie la repite creyendo que falló. */}
+      {decidable && !decided ? (
         <div className="flex flex-wrap gap-2.5">
           {canReject && (
             <Button

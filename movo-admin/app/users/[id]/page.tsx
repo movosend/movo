@@ -131,6 +131,8 @@ export default async function Page({
                   id={id}
                   isCarrier={isCarrier}
                   fullName={user.fullName}
+                  firstName={user.firstName}
+                  lastName={user.lastName}
                   isSelf={admin.id === user.id}
                 />
               </Streamed>

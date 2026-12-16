@@ -1,7 +1,10 @@
 import { shortAddress } from "@/lib/shipments/format"
 import Link from "next/link"
-import { Bot, SearchX } from "lucide-react"
-import type { AdminDisputeRow } from "@movo/shared/src/types/admin-disputes"
+import { ArrowRight, Bot, SearchX } from "lucide-react"
+import type {
+  AdminDisputeParty,
+  AdminDisputeRow,
+} from "@movo/shared/src/types/admin-disputes"
 import {
   ageLabel,
   DISPUTE_REASON_LABEL,
@@ -12,6 +15,7 @@ import {
 import { SHIPMENT_STATUS } from "@/lib/users/format"
 import { cn } from "@/lib/utils"
 import { SectionEmpty, StatusPill } from "@/components/users/ui"
+import { UserAvatar } from "@/components/user-avatar"
 
 /** Una fila: disputa, partes, motivo, ciudad del retiro y antigüedad. Desde 1100 px suma "Partes". */
 export const DISPUTE_COLUMNS =
@@ -105,22 +109,92 @@ export function DisputeRowLink({
         <span className="hidden min-w-0 truncate md:block">
           {openedByLabel(row.openedByRole, opener?.name ?? null)}
         </span>
-        <span className="hidden min-w-0 flex-col gap-0.5 min-[68.75rem]:flex">
-          <span className="truncate">
-            {row.sender.name ?? "Sin nombre"} →{" "}
-            {row.receiver.name ?? "Sin nombre"}
-          </span>
-          <span className="truncate text-xs text-muted-foreground">
-            {row.carrier
-              ? `vía ${row.carrier.name ?? "Sin nombre"}`
-              : "Sin transportista"}
-          </span>
-        </span>
+        <PartiesCell row={row} />
         <span className="text-right text-xs text-fg2 tabular-nums">
           {ageLabel(row.openedAt, now)}
         </span>
       </span>
     </Link>
+  )
+}
+
+/** Conectores de un nombre que van en minúscula salvo al principio ("María de los Ángeles"). */
+const NAME_PARTICLES = new Set(["de", "del", "la", "las", "los", "y"])
+
+/**
+ * El nombre como se muestra, con mayúscula inicial en cada palabra: la cuenta lo guarda como se tipeó o como lo leyó Didit
+ * ("lucia vergara", "Juan cruz Bordino blanche"), y en una lista los formatos mezclados se leen como datos distintos.
+ */
+export function displayPartyName(name: string | null): string {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return "Sin nombre"
+  return words
+    .map((word, i) => {
+      const lower = word.toLocaleLowerCase("es-AR")
+      if (i > 0 && NAME_PARTICLES.has(lower)) return lower
+      return lower.charAt(0).toLocaleUpperCase("es-AR") + lower.slice(1)
+    })
+    .join(" ")
+}
+
+/** "Juan Cruz Bordino" → "Juan B.": entra en la columna sin cortarse; el nombre completo va en el `title`. */
+export function shortPartyName(name: string | null): string {
+  const words = displayPartyName(name).split(" ")
+  if (!name?.trim()) return "Sin nombre"
+  const first = words[0]!
+  const last = words.length > 1 ? words[words.length - 1]! : null
+  return last ? `${first} ${last[0]!.toLocaleUpperCase("es-AR")}.` : first
+}
+
+const ROLE_NOUN = {
+  sender: "Emisor",
+  carrier: "Transportista",
+  receiver: "Receptor",
+} as const
+
+/** Emisor → receptor y, abajo, el transportista; con los avatares de los tres superpuestos. */
+function PartiesCell({ row }: { row: AdminDisputeRow }) {
+  const parties: Array<[keyof typeof ROLE_NOUN, AdminDisputeParty]> = [
+    ["sender", row.sender],
+    ...(row.carrier
+      ? [["carrier", row.carrier] as ["carrier", AdminDisputeParty]]
+      : []),
+    ["receiver", row.receiver],
+  ]
+  const full = parties
+    .map(([role, p]) => `${ROLE_NOUN[role]}: ${displayPartyName(p.name)}`)
+    .join(" · ")
+  return (
+    <span
+      title={full}
+      className="hidden min-w-0 items-center gap-3 min-[68.75rem]:flex"
+    >
+      <span className="sr-only">{full}</span>
+      {/* Superposición chica: con iniciales (sin foto), una más grande tapa las letras del avatar anterior. */}
+      <span aria-hidden className="flex shrink-0 -space-x-1">
+        {parties.map(([role, p]) => (
+          <UserAvatar
+            key={role}
+            name={displayPartyName(p.name)}
+            photoUrl={p.photoUrl ?? null}
+            size={28}
+            className="ring-2 ring-card"
+          />
+        ))}
+      </span>
+      <span aria-hidden className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">{shortPartyName(row.sender.name)}</span>
+          <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
+          <span className="truncate">{shortPartyName(row.receiver.name)}</span>
+        </span>
+        <span className="truncate text-xs text-muted-foreground">
+          {row.carrier
+            ? `vía ${shortPartyName(row.carrier.name)}`
+            : "Sin transportista"}
+        </span>
+      </span>
+    </span>
   )
 }
 

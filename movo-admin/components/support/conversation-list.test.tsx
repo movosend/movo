@@ -81,6 +81,19 @@ describe("lista de consultas", () => {
     expect(screen.getByRole("img", { name: "Prioridad urgente" })).toBeTruthy()
   })
 
+  it("una espera larga se muestra en horas o días, no en miles de minutos", async () => {
+    client.list.mockResolvedValue({
+      items: [
+        row({ id: "c-h", waitMinutes: 180 }),
+        row({ id: "c-d", waitMinutes: 49508 }),
+      ],
+      nextCursor: null,
+    })
+    render(withPanels(<ConversationList meId="me" />))
+    expect(await screen.findByText("espera 3 h")).toBeInTheDocument()
+    expect(screen.getByText("espera 34 d")).toBeInTheDocument()
+  })
+
   it("la espera corta no va en rojo y la prioridad normal no se muestra", async () => {
     client.list.mockResolvedValue({
       items: [row({ waitMinutes: 6, priority: "normal" })],
@@ -176,7 +189,12 @@ describe("lista de consultas", () => {
       items: [
         row({
           id: "c3333333-3333-4333-8333-333333333333",
-          user: { id: "u2", fullName: "Diego Fernández", role: "carrier" },
+          user: {
+            id: "u2",
+            fullName: "Diego Fernández",
+            role: "carrier",
+            photoUrl: null,
+          },
         }),
       ],
       nextCursor: null,

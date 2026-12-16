@@ -188,9 +188,14 @@ const isDevices = (body: unknown): body is AdminUserDevices =>
 
 // `roles` llegó con MOVO-322: una versión de svc-users que todavía no lo manda (deploy en serie) no es una respuesta
 // inválida, sino una sin roles; el cliente lo completa con `[]`.
-type WireNameRef = Omit<AdminUserNameRef, "roles"> & { roles?: string[] };
+// `photoUrl`, igual: un svc-users anterior no lo manda y la bandeja muestra las iniciales.
+type WireNameRef = Omit<AdminUserNameRef, "roles" | "photoUrl"> & { roles?: string[]; photoUrl?: string | null };
 const isNameRef = (value: unknown): value is WireNameRef =>
-  isRecord(value) && isString(value.id) && isString(value.fullName) && (value.roles === undefined || isStringArray(value.roles));
+  isRecord(value) &&
+  isString(value.id) &&
+  isString(value.fullName) &&
+  (value.roles === undefined || isStringArray(value.roles)) &&
+  (value.photoUrl === undefined || isNullableString(value.photoUrl));
 const isReportedUsers = (body: unknown): body is { reports: Array<{ id: string; reportedId: string }> } =>
   isRecord(body) && Array.isArray(body.reports);
 
@@ -419,7 +424,9 @@ export function createUsersClient(config: { USERS_SERVICE_URL: string }): UsersC
           })
         )
       );
-      return results.flatMap((result) => (result?.users ?? []).map((user) => ({ id: user.id, fullName: user.fullName, roles: user.roles ?? [] })));
+      return results.flatMap((result) =>
+        (result?.users ?? []).map((user) => ({ id: user.id, fullName: user.fullName, roles: user.roles ?? [], photoUrl: user.photoUrl ?? null }))
+      );
     },
 
     async requestStepUp(adminId, body, ctx) {

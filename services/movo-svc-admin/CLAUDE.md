@@ -228,6 +228,9 @@ disputado, vía `GET /internal/admin/disputes/:id/parties`).
 - **Difiere del ticket**: las notas siguen en `svc-admin` (decisión de MOVO-337), y el expediente sigue por rutas separadas, no por `AdminBlock`.
   "Abiertas por defecto" tampoco: el panel pasa `status=open`.
 - Pendiente: plazo del descargo (para mostrar "días abierta" como atraso) y verificar que `movo-admin` (MOVO-343) consuma el contrato.
+- `GET /admin/disputes` y `GET /admin/disputes/:id` suman `photoUrl` a cada parte con `getUserNames` (best-effort: si `svc-users` no
+  responde, salen con `photoUrl: null` y el panel muestra iniciales). `svc-shipments` no tiene las fotos. Las fotos se guardan 5 min por
+  id en memoria (`withPartyPhotos`), así el listado no le pega a `svc-users` en cada página (review de PR #359).
 
 ### MOVO-322 — Bandeja de soporte: `/admin/support/*`
 
@@ -251,6 +254,8 @@ disputado, vía `GET /internal/admin/disputes/:id/parties`).
   abierta, no `$`), los contadores de cada admin van en paralelo con tope de 2 s y un fallo al repartir una tanda se loguea aparte
   (`support_ws_dispatch_failed`) sin la espera de un error de Redis. Header y parseo del subprotocolo en `@movo/shared`, los mismos del gateway.
 - Pendiente: cargar las dos env vars por ambiente y probarlo contra un deploy real (ver el `CLAUDE.md` raíz).
+- La fila y la consulta traen `user.photoUrl` (foto de perfil, DD-016) de `POST /internal/admin/users/names`; un `svc-users` que todavía no
+  la manda da `null` y el panel muestra las iniciales.
 
 ### MOVO-342 — Base de reportes: CSV, bitácora ampliada y home (ADR-025, DD-058)
 

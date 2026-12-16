@@ -5,13 +5,14 @@ import type {
   OverviewInbox,
 } from "@movo/shared/src/types/admin-reports"
 import { DISPUTE_REASON_LABEL } from "@/lib/disputes/format"
+import { KYC_TYPE_LABEL } from "@/lib/kyc/format"
 import { TOPIC_LABEL } from "@/lib/support/labels"
 import { ageShort } from "./format"
 
 /**
  * Las ocho bandejas de Inicio (prototipo `Movo Admin Reportes v2`, MOVO-345). Los números salen de
- * `GET /admin/overview` (MOVO-342). Las que todavía no tienen pantalla propia (KYC, reportes y
- * mensajes señalados) llevan a la sección más cercana.
+ * `GET /admin/overview` (MOVO-342). Las que todavía no tienen pantalla propia (reportes y mensajes
+ * señalados) llevan a la sección más cercana.
  */
 export interface InboxDef {
   id: AdminOverviewBlockName
@@ -72,16 +73,13 @@ export const INBOXES: InboxDef[] = [
   def("kyc", {
     title: "KYC por revisar",
     icon: "BadgeCheck",
-    href: "/users",
-    cta: "Abrir usuarios",
+    // La pestaña "En revisión" de `/kyc`: con Didit configurado, la bandeja cuenta lo mismo que esa pestaña.
+    href: "/kyc?estado=manual_review",
+    cta: "Abrir KYC",
     sub: (d) =>
       `${plural(d.carriers, "transportista", "transportistas")}, ${plural(d.senders, "emisor", "emisores")}`,
-    chips: {
-      selfie_doubtful: "Selfie dudosa",
-      document_expired: "DNI vencido",
-      document_unreadable: "DNI ilegible",
-      data_mismatch: "Datos no coinciden",
-    },
+    // El desglose de `svc-users` es por tipo de verificación (`identity`/`license`).
+    chips: KYC_TYPE_LABEL,
   }),
   def("userReports", {
     title: "Reportes de usuarios",

@@ -67,6 +67,9 @@ describe("Inicio", () => {
     expect(
       screen.getByRole("link", { name: /Conversaciones sin responder/ })
     ).toHaveAttribute("href", "/support")
+    expect(
+      screen.getByRole("link", { name: /KYC por revisar/ })
+    ).toHaveAttribute("href", "/kyc?estado=manual_review")
     expect(screen.getByText(/1 bandeja no cargó/)).toBeInTheDocument()
   })
 
@@ -75,7 +78,7 @@ describe("Inicio", () => {
     const titles = screen
       .getAllByRole("link")
       .map((l) => l.getAttribute("title"))
-    expect(titles.slice(0, 2)).toEqual(["Abrir disputas", "Abrir usuarios"])
+    expect(titles.slice(0, 2)).toEqual(["Abrir disputas", "Abrir KYC"])
     expect(screen.getByText("Fuera de plazo")).toBeInTheDocument()
   })
 
