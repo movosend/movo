@@ -52,7 +52,13 @@ function SendShipmentScreenContent() {
   const { step, setStep, resetWizard } = store;
   const { scrollRef, onScroll, onFocusInput } = useKeyboardScroll();
 
+  // Al cambiar de paso se cierra el teclado y se vuelve arriba: el input enfocado del
+  // paso anterior se desmonta pero el teclado quedaba abierto sin nada que reciba lo que
+  // se tipea, y el `KeyboardAvoidingView` dejaba el contenido del paso nuevo aplastado
+  // detrás del botón. El scroll también arrastraba el offset del paso anterior.
   function goToStep(next: number) {
+    Keyboard.dismiss();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
     setStep(Math.max(0, Math.min(TOTAL_STEPS - 1, next)));
   }
 
