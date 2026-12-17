@@ -29,6 +29,7 @@ import {
 import { SummaryStep } from "../../components/send/steps/summary-step";
 import { useKeyboardScroll } from "../../src/hooks/use-keyboard-scroll";
 import { useShipmentWizardStore } from "../../src/store/shipment-wizard-store";
+import { KeyboardDebugOverlay, useKeyboardDebug } from "../../components/debug/keyboard-debug-overlay";
 import { SuspendedScreenGate } from "../../components/account/suspended-screen-gate";
 
 const TOTAL_STEPS = 5;
@@ -51,6 +52,7 @@ function SendShipmentScreenContent() {
   const store = useShipmentWizardStore();
   const { step, setStep, resetWizard } = store;
   const { scrollRef, onScroll, onFocusInput } = useKeyboardScroll();
+  const kbDebug = useKeyboardDebug();
 
   function goToStep(next: number) {
     setStep(Math.max(0, Math.min(TOTAL_STEPS - 1, next)));
@@ -105,6 +107,7 @@ function SendShipmentScreenContent() {
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 16 : 0}
+        onLayout={(e) => kbDebug.setFrame(e.nativeEvent.layout)}
       >
         <ScrollView
           ref={scrollRef}
@@ -132,6 +135,11 @@ function SendShipmentScreenContent() {
           />
         ) : null}
       </KeyboardAvoidingView>
+      <KeyboardDebugOverlay
+        frame={kbDebug.frame}
+        events={kbDebug.events}
+        verticalOffset={Platform.OS === "ios" ? 16 : 0}
+      />
     </SafeAreaView>
   );
 }
