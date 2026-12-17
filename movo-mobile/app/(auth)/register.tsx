@@ -80,6 +80,7 @@ export default function RegisterScreen() {
   const [otpCode, setOtpCode] = useState("");
   const { secondsLeft: otpSecondsLeft, start: startOtpCooldown } = useOtpCooldown();
   const otpInputRef = useRef<OtpInputHandle | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   const fieldRefs = useRef<Partial<Record<FieldName, TextInput | null>>>({});
   const activeFieldRef = useRef<FieldName | null>(null);
@@ -128,7 +129,11 @@ export default function RegisterScreen() {
   const otpSkipped = otpSkippedFlag && Boolean(registration.phoneVerificationToken);
   const progress = registerStepProgress(step, otpSkipped);
 
+  // Mismo criterio que el wizard de envío: cerrar el teclado y volver arriba al cambiar
+  // de paso, para que no quede abierto sin input enfocado ni con el scroll del paso anterior.
   function goToStep(next: Step) {
+    Keyboard.dismiss();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
     clearErrorBanner();
     setStep(next);
   }
@@ -213,6 +218,7 @@ export default function RegisterScreen() {
         keyboardVerticalOffset={Platform.OS === "ios" ? 16 : 0}
       >
       <ScrollView
+        ref={scrollRef}
         className="flex-1 px-6"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"

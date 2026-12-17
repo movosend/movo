@@ -182,7 +182,7 @@ export function PackageStep({ onFocusInput }: PackageStepProps) {
           value={description}
           onChangeText={setDescription}
           onFocus={() => onFocusInput(descriptionRef)}
-          placeholder="Sumar una descripcion ayuda a que el transportista sepa que esperar y mejora las chaces de que recibas buenas ofertas."
+          placeholder="Sumar una descripción ayuda a que el transportista sepa qué esperar y mejora las chances de que recibas buenas ofertas."
           placeholderTextColor={colors.fg3}
           maxLength={500}
           multiline

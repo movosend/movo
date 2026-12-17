@@ -5212,3 +5212,11 @@ El paso 1 de `shipments/[id]/dispute.tsx` lista `disputeReasonsFor(shipment.stat
 ### MOVO-366 — Preview del recorrido en el detalle del viaje
 
 `components/trips/trip-detail-map.tsx`: con el viaje `declared` y con paquetes, el mapa pide `GET /trips/:id/planned-route` (`useTripPlannedRoute`, `use-trips.ts`) y dibuja el recorrido que va a hacer el transportista: las paradas en orden con el mismo pin de "Mi ruta" (`components/route/route-stop-pin.tsx`, extraído de `route-map.tsx`), la línea por calles (rectas entre las paradas si no viene) y los km/min del recorrido. Mientras carga no se pide la ruta origen → destino; si la preview falla o viene vacía, el mapa vuelve a lo de antes. La query key lleva los paquetes del viaje (id y estado), así la ruta se vuelve a pedir cuando el detalle se refresca con otro conjunto de paquetes, sin sumar invalidaciones en cada mutación.
+
+### Fix — Wizards: teclado abierto al cambiar de paso
+
+Al tocar "Siguiente" con el teclado abierto (p. ej. desde "Descripción" del paso de paquete), el input se desmontaba pero el
+teclado seguía abierto sin nada enfocado: no se podía escribir y el `KeyboardAvoidingView` dejaba el paso nuevo aplastado detrás
+del botón. `goToStep` de `app/(app)/send.tsx` y de `app/(auth)/register.tsx` ahora llama a `Keyboard.dismiss()` y vuelve el
+`ScrollView` arriba (antes arrastraba el offset del paso anterior). Test en `test/send-screen.test.tsx`. Se corrige además el
+placeholder de "Descripción" en `package-step.tsx`.
