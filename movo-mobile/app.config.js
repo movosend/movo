@@ -61,6 +61,7 @@ const withoutPushEntitlement = (config) =>
  * Sin este plugin el error "UIScene life cycle is required" persiste.
  */
 const SCENE_DELEGATE_SOURCE = `internal import Expo
+import ObjectiveC
 import UIKit
 
 // SceneDelegate requerido por iOS 18+ (UIScene lifecycle).
@@ -76,7 +77,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
-    guard let windowScene = scene as? UIWindowScene,
+    UIApplication.ignoreExternalDisplayScenes()
+    // La ventana de la app va solo en la escena del dispositivo: puesta en la de AirPlay
+    // cortaría la duplicación de pantalla.
+    guard session.role == .windowApplication,
+          let windowScene = scene as? UIWindowScene,
           let existingWindow = (UIApplication.shared.delegate as? AppDelegate)?.window
     else { return }
     existingWindow.windowScene = windowScene
@@ -85,6 +90,33 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // hay que repetirlo acá: sin una ventana key en la escena, iOS no resuelve bien el
     // indicador de inicio (aparece un instante y se oculta).
     existingWindow.makeKeyAndVisible()
+  }
+}
+
+// Al duplicar pantalla (AirPlay o cable HDMI) iOS conecta una segunda escena, activa y sin
+// ventanas. RCTKeyWindow() de React Native usa la primera escena activa de connectedScenes,
+// que es un Set sin orden: si le toca esa, no hay ventana, los eventos de teclado llegan con
+// el frame en cero y KeyboardAvoidingView aplasta la pantalla. Movo no dibuja nada propio en
+// pantallas externas, así que se sacan de connectedScenes. La duplicación la hace iOS y no
+// cambia. Se puede borrar cuando React Native filtre las escenas por rol.
+extension UIApplication {
+  private static let swapConnectedScenes: Void = {
+    guard
+      let original = class_getInstanceMethod(
+        UIApplication.self, #selector(getter: UIApplication.connectedScenes)),
+      let filtered = class_getInstanceMethod(
+        UIApplication.self, #selector(getter: UIApplication.movo_deviceScenes))
+    else { return }
+    method_exchangeImplementations(original, filtered)
+  }()
+
+  static func ignoreExternalDisplayScenes() {
+    _ = swapConnectedScenes
+  }
+
+  @objc dynamic var movo_deviceScenes: Set<UIScene> {
+    // No es recursivo: con las implementaciones intercambiadas, esto llama a la original.
+    movo_deviceScenes.filter { $0.session.role != .windowExternalDisplayNonInteractive }
   }
 }
 `;

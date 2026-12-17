@@ -5220,3 +5220,7 @@ teclado seguía abierto sin nada enfocado: no se podía escribir y el `KeyboardA
 del botón. `goToStep` de `app/(app)/send.tsx` y de `app/(auth)/register.tsx` ahora llama a `Keyboard.dismiss()` y vuelve el
 `ScrollView` arriba (antes arrastraba el offset del paso anterior). Test en `test/send-screen.test.tsx`. Se corrige además el
 placeholder de "Descripción" en `package-step.tsx`.
+
+### Fix — Campos aplastados al duplicar pantalla por AirPlay
+
+Con AirPlay, iOS conecta una segunda escena (`windowExternalDisplayNonInteractive`), activa y sin ventanas. `RCTKeyWindow()` de React Native toma la primera escena activa de `connectedScenes`, que no tiene orden: si le toca esa, los eventos de teclado llegan con el frame en cero y todo `KeyboardAvoidingView` calcula un padding mayor que la pantalla. Por eso fallaba solo en algunos arranques. El `SceneDelegate` que genera `app.config.js` ahora saca esas escenas de `connectedScenes` (swizzle del getter), así se corrige en todas las pantallas sin tocar cada una. No corta la duplicación, que la hace iOS. React Native 0.89.1 tiene la misma búsqueda, así que actualizar no alcanza. En contraseñas y CVV la grabación sigue ocultando el teclado: es protección de iOS. Requiere un build nativo nuevo. Pendiente: compilarlo y probarlo en un iPhone con AirPlay.
